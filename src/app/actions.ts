@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { DATE_REGEX } from "@/lib/time";
+import { DATE_REGEX, todayLocal } from "@/lib/time";
 import { geocode } from "@/lib/weather/open-meteo";
 import { shortPlaceLabel } from "@/lib/weather/pick-place";
 import { getOrCreateBriefing } from "@/lib/briefing/generate";
@@ -154,6 +154,7 @@ const Prefs = z.object({
   overdue_tasks: z.boolean(),
   approvals: z.boolean(),
   bills: z.boolean(),
+  task_reminders: z.boolean(),
   quiet_start: TIME,
   quiet_end: TIME,
 });
@@ -194,10 +195,11 @@ export async function refreshBriefing() {
 const NewTask = z.object({
   title: z.string().trim().min(1).max(200),
   due_date: z.union([z.string().regex(DATE_REGEX), z.literal("")]).optional(),
+  due_time: z.union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), z.literal("")]).optional(),
 });
 
 /** Direct user action from the tasks panel (not the agent, so no audit entry). */
-export async function addTask(input: { title: string; due_date?: string }) {
+export async function addTask(input: { title: string; due_date?: string; due_time?: string }) {
   const parsed = NewTask.safeParse(input);
   if (!parsed.success) return { ok: false as const, message: "Görev başlığı gerekli." };
   const userId = await currentUserId();
@@ -205,7 +207,9 @@ export async function addTask(input: { title: string; due_date?: string }) {
   const { error } = await supabase.from("tasks").insert({
     user_id: userId,
     title: parsed.data.title,
-    due_date: parsed.data.due_date || null,
+    // A time without a day means today (a reminder later today).
+    due_date: parsed.data.due_date || (parsed.data.due_time ? todayLocal() : null),
+    due_time: parsed.data.due_time || null,
   });
   if (error) return { ok: false as const, message: "Görev eklenemedi." };
   revalidatePath("/");

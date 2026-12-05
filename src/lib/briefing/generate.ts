@@ -40,6 +40,8 @@ export interface FreeSlot {
 export interface BriefingTask {
   title: string;
   due_date: string | null;
+  /** "HH:MM"; missing in briefings stored before task times existed. */
+  due_time?: string | null;
   priority: Task["priority"];
   overdue: boolean;
 }
@@ -137,6 +139,7 @@ export async function getOrCreateBriefing(
       ? (tasksOut.result as { tasks: Task[] }).tasks.slice(0, 15).map((t) => ({
           title: t.title,
           due_date: t.due_date,
+          due_time: t.due_time ? t.due_time.slice(0, 5) : null,
           priority: t.priority,
           overdue: t.due_date !== null && t.due_date < date,
         }))

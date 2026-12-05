@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { TASK_COLUMNS, groupOf, sortTasks, type Task, type TaskGroup } from "@/lib/tasks/types";
+import { TASK_COLUMNS, groupOf, sortTasks, taskTime, type Task, type TaskGroup } from "@/lib/tasks/types";
 import { todayLocal } from "@/lib/time";
 import { AddTaskForm, TaskItem } from "./task-controls";
 
@@ -37,8 +37,8 @@ export async function TasksPanel() {
       <AddTaskForm />
       {grouped.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">
-          Açık görevin yok. Buradan ekleyebilir ya da Yaver&apos;e &quot;cumaya kadar raporu bitirmem gerek&quot;
-          diyebilirsin.
+          Açık görevin yok. Buradan ekleyebilir ya da Yaver&apos;e &quot;yarın 10:00&apos;da Ahmet&apos;i aramamı
+          hatırlat&quot; diyebilirsin.
         </p>
       ) : (
         grouped.map((g) => (
@@ -58,6 +58,7 @@ export async function TasksPanel() {
                   title={t.title}
                   meta={[
                     t.due_date && g.key !== "today" ? dueLabel(t.due_date) : null,
+                    taskTime(t) ? `⏰ ${taskTime(t)}` : null,
                     t.priority === "high" ? "Önemli" : null,
                   ]
                     .filter(Boolean)

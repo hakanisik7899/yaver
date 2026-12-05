@@ -55,9 +55,10 @@ export function AddTaskForm() {
         const data = new FormData(e.currentTarget);
         const title = String(data.get("title") ?? "");
         const due_date = String(data.get("due_date") ?? "");
+        const due_time = String(data.get("due_time") ?? "");
         if (!title.trim()) return;
         startTransition(async () => {
-          const res = await addTask({ title, due_date });
+          const res = await addTask({ title, due_date, due_time });
           if (res.ok) {
             form.current?.reset();
             setError(null);
@@ -80,12 +81,22 @@ export function AddTaskForm() {
           Ekle
         </button>
       </div>
-      <input
-        type="date"
-        name="due_date"
-        aria-label="Son tarih (isteğe bağlı)"
-        className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-1.5 text-base text-[var(--muted)] outline-none sm:text-sm"
-      />
+      <div className="flex gap-2">
+        <input
+          type="date"
+          name="due_date"
+          aria-label="Son tarih (isteğe bağlı)"
+          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-1.5 text-base text-[var(--muted)] outline-none sm:text-sm"
+        />
+        {/* Optional: with a time Yaver sends a reminder then (no date = today). */}
+        <input
+          type="time"
+          name="due_time"
+          aria-label="Hatırlatma saati (isteğe bağlı)"
+          title="Hatırlatma saati (isteğe bağlı)"
+          className="w-[7.5rem] shrink-0 rounded-lg border border-[var(--border)] bg-transparent px-3 py-1.5 text-base text-[var(--muted)] outline-none sm:text-sm"
+        />
+      </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
     </form>
   );

@@ -88,7 +88,7 @@ async function Notifications() {
   const [{ data: prefs }, { count }] = await Promise.all([
     supabase
       .from("notification_prefs")
-      .select("briefing, meetings, overdue_tasks, approvals, bills, quiet_start, quiet_end")
+      .select("briefing, meetings, overdue_tasks, approvals, bills, task_reminders, quiet_start, quiet_end")
       .maybeSingle(),
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }),
   ]);

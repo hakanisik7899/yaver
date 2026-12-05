@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { ensureDailyBillScan } from "@/lib/bills/scan";
 import { addDays, formatTime, nextDayStart, todayLocal } from "@/lib/time";
 import { BILL_LEAD_DAYS, billRefKey, billReminders, type DueBill } from "./bill-reminders";
+import { taskRefKey, taskReminders, type DueTask } from "./task-reminders";
 import { registry } from "@/lib/tools";
 import { effectiveMode } from "@/lib/tools/policy";
 import type { PermissionMode } from "@/lib/tools/types";
@@ -94,6 +95,9 @@ async function checkUser(userId: string, now: Date): Promise<SendResult[]> {
   if (googleOk && prefs.briefing && reads.calendar && inMorningWindow(time, prefs)) {
     results.push(await briefingReady(userId, today, prefs));
   }
+  if (prefs.task_reminders && reads.tasks) {
+    results.push(...(await tasksDueNow(userId, now, today, time, prefs)));
+  }
   if (prefs.overdue_tasks && reads.tasks && inDaytime(time)) {
     results.push(await overdueTasks(userId, today, prefs));
   }
@@ -144,6 +148,39 @@ async function billsDueSoon(userId: string, today: string, prefs: NotificationPr
   return Promise.all(
     billReminders(bills, today, sent).map(({ refKeys: [refKey, ...extraRefKeys], title, body }) =>
       notifyUser(userId, { kind: "bills", refKey, extraRefKeys, title, body, url: "/" }, { prefs }),
+    ),
+  );
+}
+
+/**
+ * Open tasks whose time has come: a push at a timed task's time, and one on
+ * the morning of a date-only task (several listed in one push). Yesterday's
+ * tasks are included so a reminder shortly before midnight is not lost.
+ */
+async function tasksDueNow(userId: string, now: Date, today: string, time: string, prefs: NotificationPrefs) {
+  const db = createAdminClient();
+  const { data } = await db
+    .from("tasks")
+    .select("id, title, due_date, due_time, priority")
+    .eq("user_id", userId)
+    .eq("status", "open")
+    .gte("due_date", addDays(today, -1))
+    .lte("due_date", today)
+    .limit(50);
+  const tasks = (data ?? []) as DueTask[];
+  if (!tasks.length) return [];
+
+  const { data: logged } = await db
+    .from("notification_log")
+    .select("ref_key")
+    .eq("user_id", userId)
+    .eq("kind", "task_reminders")
+    .in("ref_key", tasks.map(taskRefKey));
+  const sent = new Set((logged ?? []).map((r) => r.ref_key as string));
+
+  return Promise.all(
+    taskReminders(tasks, now.getTime(), today, time, sent).map(({ refKeys: [refKey, ...extraRefKeys], title, body }) =>
+      notifyUser(userId, { kind: "task_reminders", refKey, extraRefKeys, title, body, url: "/" }, { prefs }),
     ),
   );
 }

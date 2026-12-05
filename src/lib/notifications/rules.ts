@@ -1,4 +1,4 @@
-export type NotificationKind = "briefing" | "meetings" | "overdue_tasks" | "approvals" | "bills";
+export type NotificationKind = "briefing" | "meetings" | "overdue_tasks" | "approvals" | "bills" | "task_reminders";
 
 export interface NotificationPrefs {
   briefing: boolean;
@@ -6,6 +6,7 @@ export interface NotificationPrefs {
   overdue_tasks: boolean;
   approvals: boolean;
   bills: boolean;
+  task_reminders: boolean;
   quiet_start: string; // "HH:MM" local time
   quiet_end: string;
 }
@@ -16,6 +17,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   overdue_tasks: true,
   approvals: true,
   bills: true,
+  task_reminders: true,
   quiet_start: "22:00",
   quiet_end: "07:00",
 };
