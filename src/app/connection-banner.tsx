@@ -4,7 +4,7 @@ import { ReconnectButton } from "./reconnect-button";
 
 /**
  * Floating notice when Yaver can no longer reach the user's Google account.
- * Fixed-position so it never changes the one-screen home layout.
+ * Rendered inside AppShell's fixed notice stack, so it never changes the one-screen home layout.
  */
 export async function ConnectionBanner() {
   const supabase = await createClient();
@@ -17,7 +17,7 @@ export async function ConnectionBanner() {
   return (
     <div
       role="alert"
-      className="glass rise fixed inset-x-3 top-3 z-50 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-amber-400/40 px-4 py-3 shadow-2xl sm:top-5"
+      className="glass rise flex items-center gap-3 rounded-2xl border border-amber-400/40 px-4 py-3 shadow-2xl"
     >
       <span className="text-lg" aria-hidden="true">
         ⚠️

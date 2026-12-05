@@ -4,6 +4,7 @@ import { PLAN_LABEL } from "@/lib/plans/plans";
 import { getPlan } from "@/lib/plans/usage";
 import { createClient } from "@/lib/supabase/server";
 import { ConnectionBanner } from "./connection-banner";
+import { PlanExpiryBanner } from "./plan-expiry-banner";
 import { FeedbackButton } from "./feedback-button";
 import { currentAdminId } from "@/lib/admin/server";
 
@@ -157,9 +158,15 @@ async function UserCard() {
 export function AppShell({ active, children }: { active: NavKey; children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-[1880px] flex-1 gap-5 p-3 sm:p-5">
-      <Suspense fallback={null}>
-        <ConnectionBanner />
-      </Suspense>
+      {/* Floating notices, stacked; fixed so the one-screen home layout is untouched. */}
+      <div className="pointer-events-none fixed inset-x-3 top-3 z-50 mx-auto flex max-w-xl flex-col gap-2 sm:top-5 [&>*]:pointer-events-auto">
+        <Suspense fallback={null}>
+          <ConnectionBanner />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PlanExpiryBanner />
+        </Suspense>
+      </div>
       {/* Desktop rail */}
       <aside className="glass rise sticky top-5 hidden h-[calc(100dvh-2.5rem)] w-[76px] shrink-0 flex-col rounded-3xl p-3 lg:flex 2xl:w-60 2xl:p-4">
         <Link href="/" className="mb-6 flex items-center justify-center gap-2.5 pt-1 2xl:justify-start 2xl:px-2">

@@ -48,3 +48,8 @@ export function todayLocal(): string {
 
 export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** The calendar date of an instant in the user's zone, YYYY-MM-DD. */
+export function localDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: USER_TZ }).format(new Date(iso));
+}

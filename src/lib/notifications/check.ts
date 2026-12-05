@@ -2,7 +2,9 @@ import "server-only";
 import { getOrCreateBriefing } from "@/lib/briefing/generate";
 import { listEvents } from "@/lib/google/calendar";
 import { getConnectionHealth, GoogleNotConnectedError } from "@/lib/google/oauth";
-import { getPlan } from "@/lib/plans/usage";
+import { proExpiry, proExpiryRefKey } from "@/lib/plans/expiry";
+import { PLAN_LIMITS } from "@/lib/plans/plans";
+import { getPlanDetails } from "@/lib/plans/usage";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ensureDailyBillScan } from "@/lib/bills/scan";
 import { addDays, formatTime, nextDayStart, todayLocal } from "@/lib/time";
@@ -68,7 +70,8 @@ async function allowedReads(userId: string) {
 
 async function checkUser(userId: string, now: Date): Promise<SendResult[]> {
   // Proactive notifications are a Pro feature.
-  if ((await getPlan(userId)) !== "pro") return [];
+  const { plan, proUntil } = await getPlanDetails(userId);
+  if (plan !== "pro") return [];
 
   // Google rejected the token: one notice per break (daytime); the checks
   // that need Google are skipped until the user reconnects.
@@ -88,6 +91,19 @@ async function checkUser(userId: string, now: Date): Promise<SendResult[]> {
         title: "Google bağlantın koptu",
         body: "Takvim ve e-postalarını okuyamıyorum. Yaver'i açıp \"Yeniden bağlan\"a dokunman yeterli.",
         url: "/",
+      }),
+    );
+  }
+  // Pro is ending: one push 3 days before and one on the last day, so it never lapses unnoticed.
+  const expiry = proExpiry(proUntil, now);
+  if (expiry && proUntil && inDaytime(time)) {
+    results.push(
+      await notifyUser(userId, {
+        kind: "plan_expiry",
+        refKey: proExpiryRefKey(proUntil, expiry.stage),
+        title: expiry.daysLeft === 0 ? "Pro üyeliğin bugün bitiyor" : "Pro üyeliğin bitmek üzere",
+        body: `${expiry.text} Sonrasında Ücretsiz plana geçersin: günde ${PLAN_LIMITS.free.messages} mesaj, Gmail ve bildirimler kapanır.`,
+        url: "/plan",
       }),
     );
   }

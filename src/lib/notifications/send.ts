@@ -35,7 +35,7 @@ export async function getPrefs(userId: string): Promise<NotificationPrefs> {
 }
 
 export interface PushMessage {
-  kind: NotificationKind | "test" | "connection" | "feedback";
+  kind: NotificationKind | "test" | "connection" | "feedback" | "plan_expiry";
   /** Dedupe key within the kind, e.g. "<event id>:<start>" or a date. */
   refKey: string;
   /**
@@ -66,8 +66,14 @@ export async function notifyUser(
 
   if (!force) {
     const p = prefs ?? (await getPrefs(userId));
-    // Kinds without a switch (connection, feedback) are always on; quiet hours still apply.
-    if (msg.kind !== "test" && msg.kind !== "connection" && msg.kind !== "feedback" && !p[msg.kind]) {
+    // Kinds without a switch (connection, feedback, plan_expiry) are always on; quiet hours still apply.
+    if (
+      msg.kind !== "test" &&
+      msg.kind !== "connection" &&
+      msg.kind !== "feedback" &&
+      msg.kind !== "plan_expiry" &&
+      !p[msg.kind]
+    ) {
       return "disabled";
     }
     if (isQuietTime(localTimeHHMM(), p.quiet_start, p.quiet_end)) return "quiet";
