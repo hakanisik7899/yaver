@@ -31,14 +31,14 @@ describe("webSearchAllowance", () => {
 describe("quotaWarning", () => {
   it("stays quiet while plenty is left", () => {
     expect(quotaWarning("free", 1)).toBeNull();
-    expect(quotaWarning("free", 11)).toBeNull();
+    expect(quotaWarning("free", 2)).toBeNull();
     expect(quotaWarning("pro", 134)).toBeNull();
   });
   it("ignores an unknown count (counter outage)", () => {
     expect(quotaWarning("free", 0)).toBeNull();
   });
   it("warns near the limit", () => {
-    expect(quotaWarning("free", 12)).toBe("Bugün 3 mesaj hakkın kaldı. Gece yarısı yenilenir.");
+    expect(quotaWarning("free", 3)).toBe("Bugün 2 mesaj hakkın kaldı. Gece yarısı yenilenir.");
     expect(quotaWarning("pro", 135)).toBe("Bugün 15 mesaj hakkın kaldı. Gece yarısı yenilenir.");
   });
   it("says when the last message was used", () => {

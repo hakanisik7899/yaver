@@ -1,7 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
-import { todayLocal } from "@/lib/time";
+import { addDays, todayLocal } from "@/lib/time";
 import { effectivePlan, PLAN_LIMITS, type Plan } from "./plans";
+import { SUMMARY_DAYS, summarizeUsage, type UsageRow, type UsageSummary } from "./summary";
 
 export async function getPlan(userId: string): Promise<Plan> {
   return (await getPlanDetails(userId)).plan;
@@ -60,4 +61,17 @@ export async function addUsage(userId: string, delta: { messages?: number; webSe
     p_web_searches: delta.webSearches ?? 0,
   });
   if (error) console.error("addUsage failed", error);
+}
+
+/** The last SUMMARY_DAYS days of usage (at most one row per day). */
+export async function getUsageSummary(userId: string): Promise<UsageSummary> {
+  const today = todayLocal();
+  const { data, error } = await createAdminClient()
+    .from("usage_daily")
+    .select("day, messages, web_searches")
+    .eq("user_id", userId)
+    .gte("day", addDays(today, -(SUMMARY_DAYS - 1)))
+    .lte("day", today);
+  if (error) console.error("getUsageSummary failed", error);
+  return summarizeUsage((data ?? []) as UsageRow[], today);
 }

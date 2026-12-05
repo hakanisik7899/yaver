@@ -10,7 +10,7 @@ export interface PlanLimits {
 }
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
-  free: { messages: 15, webSearches: 2 },
+  free: { messages: 5, webSearches: 2 },
   pro: { messages: 150, webSearches: 20 },
 };
 
@@ -40,9 +40,9 @@ export function webSearchAllowance(plan: Plan, usedToday: number, perRequestMax 
   return Math.max(0, Math.min(perRequestMax, PLAN_LIMITS[plan].webSearches - usedToday));
 }
 
-/** Warn when this many messages (or fewer) are left today: 3 on Free, 15 on Pro. */
+/** Warn when this many messages (or fewer) are left today: 2 on Free, 15 on Pro. */
 export function quotaWarnAt(plan: Plan): number {
-  return Math.max(3, Math.round(PLAN_LIMITS[plan].messages * 0.1));
+  return Math.max(2, Math.round(PLAN_LIMITS[plan].messages * 0.1));
 }
 
 /**
