@@ -344,7 +344,12 @@ export function Chat({
       <div className="scroll-quiet flex-1 overflow-y-auto px-5 py-4 sm:px-7">
         {turns.length === 0 ? (
           <div className="flex flex-col items-center pt-4 sm:pt-8">
-            <h1 className="rise text-center font-display text-[2.2rem] font-semibold leading-[1.1] sm:text-5xl" style={{ animationDelay: "80ms" }}>
+            {/* Size follows the chat panel's width (cqi), so "Bugün ne yapmak istersin?" stays on one line
+                in a narrow panel (1280–1366px screens) and the home still fits one screen; max 3rem. */}
+            <h1
+              className="rise text-center font-display text-[clamp(1.4rem,calc(8cqi-0.35rem),3rem)] font-semibold leading-[1.1] text-balance"
+              style={{ animationDelay: "80ms" }}
+            >
               Merhaba
               {firstName && (
                 <>
@@ -356,7 +361,7 @@ export function Chat({
               )}
               ! <span aria-hidden="true" className="whitespace-nowrap">👋</span>
               <br />
-              Bugün ne yapalım?
+              Bugün ne yapmak istersin?
             </h1>
 
             {/* Wide chat panel: bubbles flank the orb (container query, not viewport) */}
