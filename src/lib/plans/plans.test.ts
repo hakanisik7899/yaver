@@ -32,16 +32,16 @@ describe("quotaWarning", () => {
   it("stays quiet while plenty is left", () => {
     expect(quotaWarning("free", 1)).toBeNull();
     expect(quotaWarning("free", 2)).toBeNull();
-    expect(quotaWarning("pro", 134)).toBeNull();
+    expect(quotaWarning("pro", 44)).toBeNull();
   });
   it("ignores an unknown count (counter outage)", () => {
     expect(quotaWarning("free", 0)).toBeNull();
   });
   it("warns near the limit", () => {
     expect(quotaWarning("free", 3)).toBe("Bugün 2 mesaj hakkın kaldı. Gece yarısı yenilenir.");
-    expect(quotaWarning("pro", 135)).toBe("Bugün 15 mesaj hakkın kaldı. Gece yarısı yenilenir.");
+    expect(quotaWarning("pro", 45)).toBe("Bugün 5 mesaj hakkın kaldı. Gece yarısı yenilenir.");
   });
   it("says when the last message was used", () => {
-    expect(quotaWarning("pro", 150)).toBe("Bu, bugünkü son mesajındı. Hakların gece yarısı yenilenir.");
+    expect(quotaWarning("pro", 50)).toBe("Bu, bugünkü son mesajındı. Hakların gece yarısı yenilenir.");
   });
 });
