@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DisplayTurn as Turn } from "@/lib/agent/history";
 import { activityLabel } from "@/lib/agent/tool-labels";
 import { nextPersona, PERSONAS } from "@/lib/personas";
+import { quotaWarning, type Plan } from "@/lib/plans/plans";
 import type { ChatStreamEvent } from "./api/chat/route";
 import { useSpeechInput } from "./use-speech";
 import { useGreeting } from "./use-greeting";
@@ -65,6 +66,9 @@ export function Chat({
   const [turns, setTurns] = useState<Turn[]>(initialTurns);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  // Heads-up before the daily message limit; a dismissed one returns only for the last message.
+  const [quota, setQuota] = useState<{ plan: Plan; text: string; last: boolean } | null>(null);
+  const [quotaDismissed, setQuotaDismissed] = useState(false);
   const conversationId = useRef<string | undefined>(initialConversationId);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -234,6 +238,12 @@ export function Chat({
           if (!line) continue;
           const e = JSON.parse(line) as ChatStreamEvent;
           if (e.type === "start") conversationId.current = e.conversationId;
+          else if (e.type === "quota") {
+            const text = quotaWarning(e.plan, e.used);
+            const last = e.used >= e.limit;
+            setQuota(text ? { plan: e.plan, text, last } : null);
+            if (last) setQuotaDismissed(false);
+          }
           else if (e.type === "text") {
             updateLast((t) => ({ ...t, text: t.text + e.delta }));
             if (speak) voice.feed(e.delta);
@@ -446,6 +456,34 @@ export function Chat({
         }}
         className="px-4 pb-4 sm:px-7 sm:pb-6"
       >
+        {quota && !quotaDismissed && (
+          <div
+            role="status"
+            className="mx-auto mb-2.5 flex max-w-3xl items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-xs text-amber-100"
+          >
+            <span>
+              {quota.text}
+              {quota.plan === "free" && (
+                <>
+                  {" "}
+                  <Link href="/plan" className="font-medium text-[var(--accent-2)] hover:underline">
+                    Planım →
+                  </Link>
+                </>
+              )}
+            </span>
+            {!quota.last && (
+              <button
+                type="button"
+                onClick={() => setQuotaDismissed(true)}
+                aria-label="Uyarıyı kapat"
+                className="shrink-0 text-base leading-none text-amber-100/70 hover:text-amber-100"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
         <div className="mx-auto flex max-w-3xl items-center gap-2.5">
           {speech.supported && (
             <button

@@ -39,3 +39,20 @@ export function effectivePlan(row: PlanRow | null | undefined, now = Date.now())
 export function webSearchAllowance(plan: Plan, usedToday: number, perRequestMax = 5): number {
   return Math.max(0, Math.min(perRequestMax, PLAN_LIMITS[plan].webSearches - usedToday));
 }
+
+/** Warn when this many messages (or fewer) are left today: 3 on Free, 15 on Pro. */
+export function quotaWarnAt(plan: Plan): number {
+  return Math.max(3, Math.round(PLAN_LIMITS[plan].messages * 0.1));
+}
+
+/**
+ * Turkish heads-up shown in chat before the daily message limit is reached,
+ * or null while plenty is left. `used` counts the message just sent.
+ * The chat adds a Planım link on Free.
+ */
+export function quotaWarning(plan: Plan, used: number): string | null {
+  const left = Math.max(0, PLAN_LIMITS[plan].messages - used);
+  if (used <= 0 || left > quotaWarnAt(plan)) return null;
+  if (left === 0) return "Bu, bugünkü son mesajındı. Hakların gece yarısı yenilenir.";
+  return `Bugün ${left} mesaj hakkın kaldı. Gece yarısı yenilenir.`;
+}

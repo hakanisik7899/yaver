@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { runAgentTurn, type AgentEvent } from "@/lib/agent/run";
 import { GoogleNotConnectedError } from "@/lib/google/oauth";
-import { PLAN_LIMITS } from "@/lib/plans/plans";
+import { PLAN_LIMITS, type Plan } from "@/lib/plans/plans";
 import { addUsage, consumeMessage, getPlan, getUsageToday } from "@/lib/plans/usage";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
@@ -36,7 +36,12 @@ function userFacingError(err: unknown): string {
   return "Bir sorun oluştu, yanıt tamamlanamadı. Lütfen tekrar dene.";
 }
 
-export type ChatStreamEvent = AgentEvent | { type: "start"; conversationId: string } | { type: "done" };
+export type ChatStreamEvent =
+  | AgentEvent
+  | { type: "start"; conversationId: string }
+  /** Today's message allowance after this message; the UI warns near the limit. */
+  | { type: "quota"; plan: Plan; used: number; limit: number }
+  | { type: "done" };
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -109,6 +114,10 @@ export async function POST(request: NextRequest) {
       const send = (e: ChatStreamEvent) =>
         controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
       send({ type: "start", conversationId: convId });
+      // used is 0 only when the counter failed open; nothing reliable to show then.
+      if (allowance.used > 0) {
+        send({ type: "quota", plan, used: allowance.used, limit: PLAN_LIMITS[plan].messages });
+      }
 
       try {
         const added = await runAgentTurn({
