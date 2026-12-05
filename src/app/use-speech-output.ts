@@ -6,6 +6,9 @@ import { takeSentences, toSpeakable } from "@/lib/speech/text";
 /** When Yaver reads replies aloud. Stored per device: voices differ per device. */
 export type VoiceReplyMode = "voice" | "always" | "off";
 
+/** Extra settings for one utterance (rate: 1 = normal, replies use 1.05). */
+export type SayOptions = { onStart?: () => void; onError?: (error: string) => void; rate?: number };
+
 const STORAGE_KEY = "yaver.voiceReplies";
 const CHANGE_EVENT = "yaver:voice-replies";
 
@@ -83,7 +86,7 @@ export function useSpeechOutput({ onDone }: { onDone?: () => void } = {}) {
     if (m === "off" && hasSynthesis()) window.speechSynthesis.cancel();
   }, []);
 
-  const speakNow = useCallback((raw: string, hooks?: { onStart?: () => void; onError?: (error: string) => void }) => {
+  const speakNow = useCallback((raw: string, hooks?: SayOptions) => {
     const text = toSpeakable(raw);
     if (!text || !hasSynthesis()) return;
     const u = new SpeechSynthesisUtterance(text);
@@ -91,7 +94,7 @@ export function useSpeechOutput({ onDone }: { onDone?: () => void } = {}) {
     u.lang = "tr-TR";
     const voice = turkishVoice();
     if (voice) u.voice = voice;
-    u.rate = 1.05;
+    u.rate = hooks?.rate ?? 1.05;
     pending.current++;
     setSpeaking(true);
     const done = () => {
@@ -115,7 +118,7 @@ export function useSpeechOutput({ onDone }: { onDone?: () => void } = {}) {
    * user gesture fire `onError("not-allowed")` or simply never start.
    */
   const say = useCallback(
-    (text: string, hooks?: { onStart?: () => void; onError?: (error: string) => void }) => speakNow(text, hooks),
+    (text: string, hooks?: SayOptions) => speakNow(text, hooks),
     [speakNow],
   );
 

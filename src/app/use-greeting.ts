@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { greetingText } from "@/lib/speech/greeting";
-
-type SayHooks = { onStart?: () => void; onError?: (error: string) => void };
+import { GREETING_RATE, spokenGreeting } from "@/lib/speech/greeting";
+import type { SayOptions } from "./use-speech-output";
 
 /** Once per browser session: a reload does not repeat it, a new app launch does. */
 const SESSION_KEY = "yaver.greeted";
@@ -12,8 +11,8 @@ const START_TIMEOUT_MS = 1500;
 const VOICES_WAIT_MS = 1500;
 
 /**
- * Speaks the welcome ("Merhaba, <ad>! Ben asistanın Yaver! Bugün ne
- * yapalım?") when the user opens Yaver. Skipped when voice replies are set
+ * Speaks the welcome ("Merhaba, <ad>! Ben asistanın Yâver! Bugün ne yapmak
+ * istersin?", the name drawn out as "Yaaver") when the user opens Yaver. Skipped when voice replies are set
  * to "Sessiz". Most browsers (iOS, Chrome) refuse speech before the user has
  * touched the page; then the welcome plays on the first tap or key press.
  * Taps on elements marked `data-no-greeting` (the mic buttons) cancel it
@@ -30,7 +29,7 @@ export function useGreeting({
   firstName?: string;
   supported: boolean;
   mode: "voice" | "always" | "off";
-  say: (text: string, hooks?: SayHooks) => void;
+  say: (text: string, options?: SayOptions) => void;
 }) {
   const sayRef = useRef(say);
   useEffect(() => {
@@ -45,7 +44,7 @@ export function useGreeting({
       /* storage blocked: greet anyway */
     }
 
-    const text = greetingText(firstName);
+    const text = spokenGreeting(firstName);
     let finished = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let voicesTimer: ReturnType<typeof setTimeout> | undefined;
@@ -79,6 +78,7 @@ export function useGreeting({
       if (finished) return;
       let started = false;
       sayRef.current(text, {
+        rate: GREETING_RATE,
         onStart: () => {
           started = true;
           finish();
