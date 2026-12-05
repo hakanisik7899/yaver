@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { GREETING_RATE, spokenGreeting } from "@/lib/speech/greeting";
+import { GREETING_RATE, isMobileDevice, spokenGreeting } from "@/lib/speech/greeting";
 import type { SayOptions } from "./use-speech-output";
 
 /** Once per browser session: a reload does not repeat it, a new app launch does. */
@@ -12,7 +12,7 @@ const VOICES_WAIT_MS = 1500;
 
 /**
  * Speaks the welcome ("Merhaba, <ad>! Ben asistanın Yâver! Bugün ne yapmak
- * istersin?", the name drawn out as "Yaaver") when the user opens Yaver. Skipped when voice replies are set
+ * istersin?", the name long and soft; spelling per device in greeting.ts) when the user opens Yaver. Skipped when voice replies are set
  * to "Sessiz". Most browsers (iOS, Chrome) refuse speech before the user has
  * touched the page; then the welcome plays on the first tap or key press.
  * Taps on elements marked `data-no-greeting` (the mic buttons) cancel it
@@ -44,7 +44,8 @@ export function useGreeting({
       /* storage blocked: greet anyway */
     }
 
-    const text = spokenGreeting(firstName);
+    const device = isMobileDevice(navigator.userAgent, navigator.maxTouchPoints) ? "mobile" : "desktop";
+    const text = spokenGreeting(firstName, device);
     let finished = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let voicesTimer: ReturnType<typeof setTimeout> | undefined;
