@@ -1,6 +1,15 @@
 import "server-only";
 import { z } from "zod";
-import { ENABLED_METRICS, formatHeadline, metricDef, metricLabel } from "@/lib/health/metrics";
+import {
+  ENABLED_METRICS,
+  formatHeadline,
+  LIFESTYLE_METRICS,
+  metricDef,
+  metricLabel,
+  SPORT_TYPES,
+  VITAL_METRICS,
+  type EnabledMetric,
+} from "@/lib/health/metrics";
 import {
   addHealthEntry,
   CONSENT_REQUIRED,
@@ -8,6 +17,7 @@ import {
   getHealthProfile,
   hasHealthConsent,
   listHealthEntries,
+  newSportRecords,
 } from "@/lib/health/store";
 import { summarize } from "@/lib/health/summary";
 import { DATE_REGEX, TIME_REGEX } from "@/lib/time";
@@ -19,7 +29,34 @@ import { defineTool } from "../registry";
 //  - reports facts and reference ranges, never a diagnosis.
 // Logging is Yaver's own reversible data, so it runs at L4 like tasks.
 
-const METRIC = z.enum(ENABLED_METRICS).describe("Which measurement");
+const METRIC = z.enum(ENABLED_METRICS).describe("Which health metric");
+
+interface EntryFields {
+  date?: string;
+  time?: string;
+  note?: string;
+}
+
+/** Saves one entry and shapes the tool result (shared by both logging tools). */
+async function logEntry(userId: string, metric: EnabledMetric, values: Record<string, unknown>, f: EntryFields) {
+  if (!(await hasHealthConsent(userId))) return CONSENT_REQUIRED;
+  const result = await addHealthEntry(userId, { metric, values, ...f, source: "chat" });
+  if (!result.ok) return { saved: false, error: result.message };
+
+  // Workouts: tell the model which personal records this one broke, so it can say so.
+  const records = metric === "sport" ? await newSportRecords(userId, result.entry.id) : [];
+  return {
+    saved: true,
+    entry_id: result.entry.id,
+    metric,
+    recorded_at: result.entry.recorded_at,
+    value: result.entry.headline,
+    // Weight cannot be judged without a height; tell the model what to suggest.
+    assessment: result.entry.assessment ?? (metric === "weight" ? { note: "Boy girilmediği için VKİ hesaplanamadı; Sağlık sayfasından boyunu girebilir." } : null),
+    ...(records.length ? { new_records: records.map((r) => `${r.label}: ${r.value}`) } : {}),
+    disclaimer: "Bilgi amaçlıdır, tıbbi teşhis değildir.",
+  };
+}
 
 export const logHealthEntry = defineTool({
   name: "log_health_entry",
@@ -46,7 +83,7 @@ export const logHealthEntry = defineTool({
   // the API's 24-optional-parameter limit for strict tools. zod still validates every call.
   strict: false,
   input: z.strictObject({
-    metric: METRIC,
+    metric: z.enum(VITAL_METRICS).describe("Which measurement"),
     systolic: z.number().optional().describe("Büyük tansiyon, mmHg (60-260)"),
     diastolic: z.number().optional().describe("Küçük tansiyon, mmHg (30-160)"),
     pulse: z.number().optional().describe("Pulse with a blood pressure reading, bpm"),
@@ -65,10 +102,10 @@ export const logHealthEntry = defineTool({
   }),
   summarize: (i) => `Sağlık kaydı eklendi (${metricLabel(i.metric)})`,
   async execute(ctx, i) {
-    if (!(await hasHealthConsent(ctx.userId))) return CONSENT_REQUIRED;
-    const result = await addHealthEntry(ctx.userId, {
-      metric: i.metric,
-      values: {
+    return logEntry(
+      ctx.userId,
+      i.metric,
+      {
         systolic: i.systolic,
         diastolic: i.diastolic,
         pulse: i.pulse,
@@ -82,22 +119,67 @@ export const logHealthEntry = defineTool({
         spo2: i.spo2_pct,
         rpm: i.breaths_per_min,
       },
-      date: i.date,
-      time: i.time,
-      note: i.note,
-      source: "chat",
-    });
-    if (!result.ok) return { saved: false, error: result.message };
-    return {
-      saved: true,
-      entry_id: result.entry.id,
-      metric: i.metric,
-      recorded_at: result.entry.recorded_at,
-      value: result.entry.headline,
-      // Weight cannot be judged without a height; tell the model what to suggest.
-      assessment: result.entry.assessment ?? (i.metric === "weight" ? { note: "Boy girilmediği için VKİ hesaplanamadı; Sağlık sayfasından boyunu girebilir." } : null),
-      disclaimer: "Bilgi amaçlıdır, tıbbi teşhis değildir.",
-    };
+      { date: i.date, time: i.time, note: i.note },
+    );
+  },
+});
+
+export const logLifestyleEntry = defineTool({
+  name: "log_lifestyle_entry",
+  label: "Uyku, aktivite ve spor kaydı ekleme",
+  description:
+    "Saves a night of sleep, a day's active minutes, or a workout the user tells you about. Runs immediately and " +
+    "can be undone with delete_health_entry. Pass only the fields the metric needs; a Turkish error is returned for " +
+    "missing or implausible values, which you relay and ask about. " +
+    "sleep: sleep_bed and sleep_wake as HH:MM ('dün 23:30'da yattım, 7'de kalktım' = 23:30 and 07:00); the duration " +
+    "is computed across midnight. `date` is the WAKE-UP day (default today). Add sleep_quality 1-5 and awakenings only " +
+    "if the user gave them. " +
+    "activity: active_minutes = minutes of moderate or vigorous activity (brisk walking counts; ordinary slow " +
+    "walking does not), steps = the day's total step count if given; `date` is that day. " +
+    "sport: sport_type, sport_minutes, optional sport_km and sport_kcal ('28 dakikada 5 km koştum'); `time` is when " +
+    "it started if the user said. " +
+    "When the result has new_records, congratulate the user briefly and name them. Never invent values.",
+  kind: "write",
+  autoByDefault: true,
+  reversible: true,
+  redactAuditInput: true,
+  // Non-strict for the same reason as log_health_entry (see strict-budget.test.ts).
+  strict: false,
+  input: z.strictObject({
+    metric: z.enum(LIFESTYLE_METRICS).describe("sleep, activity or sport"),
+    sleep_bed: z.string().regex(TIME_REGEX).optional().describe("Bedtime HH:MM"),
+    sleep_wake: z.string().regex(TIME_REGEX).optional().describe("Wake-up time HH:MM"),
+    sleep_quality: z.number().optional().describe("Sleep quality 1 (very bad) to 5 (very good)"),
+    awakenings: z.number().optional().describe("Times woken up in the night, 0-20"),
+    active_minutes: z.number().optional().describe("Moderate/vigorous activity minutes, 1-1440"),
+    steps: z.number().optional().describe("Step count for the day, 0-100000"),
+    sport_type: z.enum(SPORT_TYPES).optional().describe("run, walk, cycle, swim, gym, yoga or other"),
+    sport_minutes: z.number().optional().describe("Workout duration in minutes, 1-1440"),
+    sport_km: z.number().optional().describe("Distance in km, 0.1-1000"),
+    sport_kcal: z.number().optional().describe("Calories, 1-10000"),
+    date: z.string().regex(DATE_REGEX).optional().describe("YYYY-MM-DD; for sleep the wake-up day"),
+    time: z.string().regex(TIME_REGEX).optional().describe("HH:MM Türkiye time (not for sleep)"),
+    note: z.string().max(200).optional().describe("Short note the user wants kept"),
+  }),
+  summarize: (i) => `Sağlık kaydı eklendi (${metricLabel(i.metric)})`,
+  async execute(ctx, i) {
+    return logEntry(
+      ctx.userId,
+      i.metric,
+      {
+        bed: i.sleep_bed,
+        wake: i.sleep_wake,
+        quality: i.sleep_quality,
+        awakenings: i.awakenings,
+        active_min: i.active_minutes,
+        steps: i.steps,
+        type: i.sport_type,
+        minutes: i.sport_minutes,
+        km: i.sport_km,
+        kcal: i.sport_kcal,
+      },
+      { date: i.date, time: i.time, note: i.note },
+    );
   },
 });
 

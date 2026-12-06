@@ -8,10 +8,11 @@ const store = vi.hoisted(() => ({
   listHealthEntries: vi.fn(),
   getHealthProfile: vi.fn(),
   deleteHealthEntry: vi.fn(),
+  newSportRecords: vi.fn(),
   CONSENT_REQUIRED: { consent_required: true, message: "rıza gerekli", url: "/saglik" },
 }));
 vi.mock("@/lib/health/store", () => store);
-import { deleteHealthEntryTool, getHealthSummary, listHealthEntriesTool, logHealthEntry } from "./health";
+import { deleteHealthEntryTool, getHealthSummary, listHealthEntriesTool, logHealthEntry, logLifestyleEntry } from "./health";
 
 const ctx = { userId: "u1", agent: "core" };
 const saved = { id: "e1", recorded_at: "2026-12-06T07:00:00.000Z", headline: "130/85 mmHg", assessment: { level: "watch", label: "Yüksek-normal" } };
@@ -22,6 +23,7 @@ beforeEach(() => {
   store.addHealthEntry.mockResolvedValue({ ok: true, entry: saved });
   store.getHealthProfile.mockResolvedValue({ height_cm: null, goal_weight_kg: null });
   store.listHealthEntries.mockResolvedValue([]);
+  store.newSportRecords.mockResolvedValue([]);
 });
 
 describe("health tools", () => {
@@ -73,6 +75,43 @@ describe("health tools", () => {
     expect(logHealthEntry.summarize(input)).toBe("Sağlık kaydı eklendi (Tansiyon)");
     expect(logHealthEntry.summarize(input)).not.toMatch(/131|87/);
     for (const t of [logHealthEntry, listHealthEntriesTool, getHealthSummary, deleteHealthEntryTool]) expect(t.redactAuditInput).toBe(true);
+  });
+
+  it("lifestyle tool: maps sleep, activity and workout fields and needs consent", async () => {
+    await logLifestyleEntry.execute(ctx, logLifestyleEntry.input.parse({ metric: "sleep", sleep_bed: "23:30", sleep_wake: "07:00", sleep_quality: 4 }));
+    expect(store.addHealthEntry).toHaveBeenLastCalledWith(
+      "u1",
+      expect.objectContaining({ metric: "sleep", source: "chat", values: expect.objectContaining({ bed: "23:30", wake: "07:00", quality: 4 }) }),
+    );
+    await logLifestyleEntry.execute(ctx, logLifestyleEntry.input.parse({ metric: "activity", active_minutes: 45, steps: 8200 }));
+    expect(store.addHealthEntry).toHaveBeenLastCalledWith("u1", expect.objectContaining({ values: expect.objectContaining({ active_min: 45, steps: 8200 }) }));
+    await logLifestyleEntry.execute(ctx, logLifestyleEntry.input.parse({ metric: "sport", sport_type: "run", sport_minutes: 28, sport_km: 5 }));
+    expect(store.addHealthEntry).toHaveBeenLastCalledWith("u1", expect.objectContaining({ values: expect.objectContaining({ type: "run", minutes: 28, km: 5 }) }));
+
+    store.hasHealthConsent.mockResolvedValue(false);
+    store.addHealthEntry.mockClear();
+    expect(await logLifestyleEntry.execute(ctx, logLifestyleEntry.input.parse({ metric: "sleep", sleep_bed: "23:00", sleep_wake: "07:00" }))).toMatchObject({ consent_required: true });
+    expect(store.addHealthEntry).not.toHaveBeenCalled();
+  });
+
+  it("lifestyle tool: reports broken workout records, and only for workouts", async () => {
+    store.newSportRecords.mockResolvedValue([{ label: "Koşu · en uzun mesafe", value: "10 km" }]);
+    const run = await logLifestyleEntry.execute(ctx, logLifestyleEntry.input.parse({ metric: "sport", sport_type: "run", sport_minutes: 50, sport_km: 10 }));
+    expect(run).toMatchObject({ saved: true, new_records: ["Koşu · en uzun mesafe: 10 km"] });
+    expect(store.newSportRecords).toHaveBeenCalledWith("u1", "e1");
+
+    store.newSportRecords.mockClear();
+    const sleep = await logLifestyleEntry.execute(ctx, logLifestyleEntry.input.parse({ metric: "sleep", sleep_bed: "23:00", sleep_wake: "07:00" }));
+    expect(sleep).not.toHaveProperty("new_records");
+    expect(store.newSportRecords).not.toHaveBeenCalled();
+  });
+
+  it("the two logging tools split the metrics between them", () => {
+    expect(logHealthEntry.input.safeParse({ metric: "sleep" }).success).toBe(false);
+    expect(logLifestyleEntry.input.safeParse({ metric: "heart" }).success).toBe(false);
+    expect(logLifestyleEntry.redactAuditInput).toBe(true);
+    expect(logLifestyleEntry.autoByDefault).toBe(true);
+    expect(logLifestyleEntry.summarize(logLifestyleEntry.input.parse({ metric: "sleep", sleep_bed: "23:00", sleep_wake: "07:00" }))).toBe("Sağlık kaydı eklendi (Uyku Takibi)");
   });
 
   it("delete always goes to approval and is not auto by default", () => {

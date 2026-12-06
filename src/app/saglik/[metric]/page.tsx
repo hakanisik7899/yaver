@@ -11,6 +11,7 @@ import { nowMs, USER_TZ } from "@/lib/time";
 import { AppShell } from "../../app-shell";
 import { DeleteEntryButton } from "../delete-entry-button";
 import { EntryForm } from "../entry-form";
+import { Extras } from "../extras";
 import { HealthChart } from "../health-chart";
 import { AssessmentNote } from "../level-badge";
 import { ProfileForm } from "../profile-form";
@@ -45,14 +46,22 @@ async function MetricDetail({ params }: { params: PageProps<"/saglik/[metric]">[
   await connection(); // everything below depends on the current time
 
   const now = nowMs();
-  const [entries, profile] = await Promise.all([listHealthEntries(userId, metric, 90), getHealthProfile(userId)]);
+  // Workout records need the whole history; everything else works from the last 90 days.
+  const [entries, profile] = await Promise.all([
+    metric === "sport" ? listHealthEntries(userId, metric, 366, 500) : listHealthEntries(userId, metric, 90),
+    getHealthProfile(userId),
+  ]);
   const s = summarize(metric, entries, now, { heightCm: profile.height_cm });
-  const assessment = s.sustainedAssessment ?? s.latest?.assessment ?? null;
+  const assessment = s.assessment;
+  const charted = def.series.filter((x) => x.chart !== false);
 
   const windowFrom = new Date(now - 30 * DAY).toISOString();
   const points = entries
     .filter((e) => Date.parse(e.recorded_at) >= now - 30 * DAY)
-    .map((e) => ({ t: e.recorded_at, v: def.series.map((sd) => (typeof e.data[sd.key] === "number" ? (e.data[sd.key] as number) : null)) }))
+    .map((e) => ({
+      t: e.recorded_at,
+      v: charted.map((sd) => (typeof e.data[sd.key] === "number" ? (e.data[sd.key] as number) / (sd.divisor ?? 1) : null)),
+    }))
     .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
 
   // datetime-local max, in Türkiye time (+03:00), so a future measurement cannot be picked.
@@ -91,8 +100,8 @@ async function MetricDetail({ params }: { params: PageProps<"/saglik/[metric]">[
         {s.count30 > 0 && (
           <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {[
-              ["7 gün ortalaması", s.series.map((x) => (x.avg7 === null ? "–" : nf.format(x.avg7))).join(" / ")],
-              ["30 gün ortalaması", s.series.map((x) => (x.avg30 === null ? "–" : nf.format(x.avg30))).join(" / ")],
+              ["7 gün ortalaması", charted.map((c) => s.series.find((x) => x.key === c.key)?.avg7).map((v) => (v == null ? "–" : nf.format(v))).join(" / ")],
+              ["30 gün ortalaması", charted.map((c) => s.series.find((x) => x.key === c.key)?.avg30).map((v) => (v == null ? "–" : nf.format(v))).join(" / ")],
               ["30 günde en düşük–en yüksek", primary.min30 === null ? "–" : `${nf.format(primary.min30)}–${nf.format(primary.max30 ?? primary.min30)}`],
               ["Ölçüm sayısı (30 gün)", String(s.count30)],
             ].map(([k, v]) => (
@@ -121,12 +130,14 @@ async function MetricDetail({ params }: { params: PageProps<"/saglik/[metric]">[
         )}
       </section>
 
+      <Extras metric={metric} s={s} />
+
       {points.length > 0 && (
         <section className="glass rise space-y-2 rounded-3xl p-5" style={{ animationDelay: "40ms" }}>
           <h2 className="font-display text-base font-semibold">Son 30 gün</h2>
           <HealthChart
             points={points}
-            series={def.series.map((x) => x.label)}
+            series={charted.map((x) => x.label)}
             unit={def.unit}
             from={windowFrom}
             to={new Date(now).toISOString()}

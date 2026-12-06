@@ -98,6 +98,27 @@ describe("weight", () => {
   });
 });
 
+describe("sleep", () => {
+  const night = (hours: number) => assess("sleep", { minutes: hours * 60 });
+  it("judges the duration against 7-9 hours", () => {
+    expect(night(8)?.level).toBe("ok");
+    expect(night(7)?.level).toBe("ok");
+    expect(night(9.5)?.level).toBe("info");
+    expect(night(11)?.level).toBe("watch");
+    expect(night(6.5)?.label).toBe("Biraz kısa");
+    expect(night(5)?.label).toBe("Kısa");
+    expect(night(3)?.label).toBe("Çok kısa");
+  });
+  it("never escalates a single night beyond watch", () => {
+    expect([2, 3, 5, 6, 11, 14].every((h) => night(h)?.level === "watch")).toBe(true);
+  });
+});
+
+it("does not judge single activity or workout entries", () => {
+  expect(assess("activity", { active_min: 30 })).toBeNull();
+  expect(assess("sport", { type: "run", minutes: 30 })).toBeNull();
+});
+
 it("returns null when the data is incomplete", () => {
   expect(assess("blood_pressure", { systolic: 120 })).toBeNull();
   expect(assess("blood_sugar", { mgdl: 90 })).toBeNull();

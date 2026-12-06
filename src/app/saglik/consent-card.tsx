@@ -18,7 +18,8 @@ export function ConsentCard() {
       <ul className="list-disc space-y-1.5 pl-5 text-sm">
         <li>
           <strong>Ne kaydedilir:</strong> sohbette söylediğin ya da buradan girdiğin ölçümler (tansiyon, kan şekeri,
-          kilo, nabız, kan oksijeni, solunum hızı), ölçüm zamanı, notun ve istersen boyun ile hedef kilon.
+          kilo, nabız, kan oksijeni, solunum hızı), uykun (yatış ve kalkış saati, kalitesi), hareket dakikaların ve
+          adım sayın, antrenmanların (tür, süre, mesafe, kalori), ölçüm zamanı, notun ve istersen boyun ile hedef kilon.
         </li>
         <li>
           <strong>Ne için:</strong> değerlerini göstermek, ortalama ve eğilimleri çıkarmak, sohbette sorularını

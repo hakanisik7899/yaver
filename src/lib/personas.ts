@@ -30,6 +30,7 @@ const TOOL_PERSONA: Record<string, PersonaId> = {
   create_email_reply_draft: "creative",
   get_weather_forecast: "wellness",
   log_health_entry: "wellness",
+  log_lifestyle_entry: "wellness",
   list_health_entries: "wellness",
   get_health_summary: "wellness",
   delete_health_entry: "wellness",

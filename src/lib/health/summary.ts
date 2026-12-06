@@ -1,5 +1,6 @@
 /** Averages, trend and "sustained" detection over a metric's entries (pure). */
 import { assess, LEVEL_RANK, type Assessment, type AssessContext } from "./ranges";
+import { bedtimeStats, sportRecords, weeklyActivity, weeklySport, type BedtimeStats, type SportRecord, type WeeklyActivity, type WeeklySport } from "./lifestyle";
 import { formatHeadline, metricDef, type EnabledMetric } from "./metrics";
 
 export interface HealthEntryLike {
@@ -17,6 +18,16 @@ export interface SeriesStats {
   max30: number | null;
 }
 
+/** Numbers that only some metrics have. */
+export interface MetricExtras {
+  /** sleep */
+  bedtime?: BedtimeStats | null;
+  /** activity */
+  weekly?: WeeklyActivity;
+  /** sport */
+  sport?: { week: WeeklySport; records: SportRecord[] };
+}
+
 export interface MetricSummary {
   /** Entries in the last 30 days. */
   count30: number;
@@ -28,6 +39,9 @@ export interface MetricSummary {
   sustained: boolean;
   /** Set when `sustained` raises the advice above the latest reading's own level. */
   sustainedAssessment: Assessment | null;
+  /** What to show next to the latest value: sustained advice, the reading's own range, or the weekly activity goal. */
+  assessment: Assessment | null;
+  extras: MetricExtras;
 }
 
 const DAY = 86_400_000;
@@ -60,24 +74,25 @@ export function summarize(
   const last7 = within(7);
   const prev7 = within(14, 7);
 
-  const values = (list: HealthEntryLike[], key: string) =>
-    list.map((e) => e.data[key]).filter((v): v is number => typeof v === "number");
+  // Values are shown in display units (sleep: minutes stored, hours shown).
+  const values = (list: HealthEntryLike[], key: string, divisor = 1) =>
+    list.map((e) => e.data[key]).filter((v): v is number => typeof v === "number").map((v) => v / divisor);
 
   const series: SeriesStats[] = def.series.map((s) => {
-    const all30 = values(last30, s.key);
+    const all30 = values(last30, s.key, s.divisor);
     return {
       key: s.key,
       label: s.label,
-      avg7: stats(values(last7, s.key), s.decimals),
+      avg7: stats(values(last7, s.key, s.divisor), s.decimals),
       avg30: stats(all30, s.decimals),
-      min30: all30.length ? Math.min(...all30) : null,
-      max30: all30.length ? Math.max(...all30) : null,
+      min30: all30.length ? round(Math.min(...all30), s.decimals) : null,
+      max30: all30.length ? round(Math.max(...all30), s.decimals) : null,
     };
   });
 
   const primary = def.series[0];
-  const cur = stats(values(last7, primary.key), primary.decimals);
-  const before = stats(values(prev7, primary.key), primary.decimals);
+  const cur = stats(values(last7, primary.key, primary.divisor), primary.decimals);
+  const before = stats(values(prev7, primary.key, primary.divisor), primary.decimals);
   let trend: MetricSummary["trend"] = null;
   if (cur !== null && before !== null) {
     const delta = round(cur - before, primary.decimals);
@@ -106,5 +121,11 @@ export function summarize(
       ? { level: "consult", label: "Sürekli aralık dışında", advice: `Son ${SUSTAINED_COUNT} ölçümün hepsi normal aralığın dışında; doktoruna danış.` }
       : null;
 
-  return { count30: last30.length, latest, series, trend, sustained, sustainedAssessment };
+  const extras: MetricExtras = {};
+  if (metric === "sleep") extras.bedtime = bedtimeStats(sorted, now);
+  if (metric === "activity") extras.weekly = weeklyActivity(sorted, now);
+  if (metric === "sport") extras.sport = { week: weeklySport(sorted, now), records: sportRecords(sorted) };
+
+  const assessment = sustainedAssessment ?? latest?.assessment ?? extras.weekly?.assessment ?? null;
+  return { count30: last30.length, latest, series, trend, sustained, sustainedAssessment, assessment, extras };
 }

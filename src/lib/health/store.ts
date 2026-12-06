@@ -1,12 +1,12 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
+import { todayLocal } from "@/lib/time";
+import { newRecords, type SportRecord } from "./lifestyle";
 import type { HealthEntryLike } from "./summary";
 import { localToIso, metricDef, parseValues, type EnabledMetric } from "./metrics";
+import { HEALTH_CONSENT_VERSION, isConsentCurrent } from "./consent";
 import { assess, type Assessment } from "./ranges";
 import { formatHeadline } from "./metrics";
-
-/** Bump when the consent text on /saglik changes. */
-export const HEALTH_CONSENT_VERSION = 1;
 
 /** Shown to the model (and the user) while the module is off. */
 export const CONSENT_REQUIRED = {
@@ -24,11 +24,12 @@ export interface HealthProfile {
 export async function hasHealthConsent(userId: string): Promise<boolean> {
   const { data, error } = await createAdminClient()
     .from("health_consents")
-    .select("user_id")
+    .select("version")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
-  return !!data;
+  // A consent given for an older text does not count (see consent.ts).
+  return isConsentCurrent(data as { version: number } | null);
 }
 
 export async function grantHealthConsent(userId: string): Promise<void> {
@@ -89,9 +90,11 @@ export async function addHealthEntry(userId: string, input: EntryInput, now = ne
   if (!parsed.ok) return { ok: false, message: parsed.message };
 
   let recordedAt = now.toISOString();
-  if (input.date || input.time) {
-    const date = input.date ?? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(now);
-    recordedAt = localToIso(date, input.time ?? "12:00");
+  if (input.metric === "sleep") {
+    // A night is dated by the wake-up: `date` is the wake-up day (default today).
+    recordedAt = localToIso(input.date ?? todayLocal(), parsed.data.wake as string);
+  } else if (input.date || input.time) {
+    recordedAt = localToIso(input.date ?? todayLocal(), input.time ?? "12:00");
   }
   const t = Date.parse(recordedAt);
   if (Number.isNaN(t)) return { ok: false, message: "Tarih ya da saat geçersiz." };
@@ -140,6 +143,14 @@ export async function listHealthEntries(userId: string, metric: EnabledMetric, d
     .limit(limit);
   if (error) throw error;
   return (data ?? []) as StoredEntry[];
+}
+
+/** Records a just-saved workout broke (it must beat an earlier one of the same kind). */
+export async function newSportRecords(userId: string, entryId: string): Promise<SportRecord[]> {
+  const all = await listHealthEntries(userId, "sport", 366, 500);
+  const entry = all.find((e) => e.id === entryId);
+  if (!entry) return [];
+  return newRecords({ id: entry.id, recorded_at: entry.recorded_at, data: entry.data }, all.filter((e) => e.id !== entryId));
 }
 
 export async function deleteHealthEntry(userId: string, entryId: string): Promise<boolean> {

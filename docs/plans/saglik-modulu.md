@@ -1,6 +1,6 @@
 # Sağlık Verileri modülü: gereksinimler ve yapılandırma planı
 
-Durum: **S1 tamamlandı** (aşağıdaki "S1 uygulama notları"). S2–S5 sırada. Her aşama ayrıca onaylanarak yapılır.
+Durum: **S1 ve S2 tamamlandı** (aşağıdaki uygulama notları). S3–S5 sırada. Her aşama ayrıca onaylanarak yapılır.
 
 ## Bağlam
 Yâver kişisel asistan olarak 11 sağlık başlığını takip edecek: Kalp Sağlığı, Spor Rekoru, Uyku Takibi, Kan Oksijen Doygunluğu, Kilo Yönetimi, Tansiyon, Kan Şekeri, Tükenmişlik, Solunum Hızı, Etkili Aktivite, Adet Döngüsü. Kararlar:
@@ -99,6 +99,15 @@ Eşikler `src/lib/health/ranges.ts` içinde tek yerde tutulur ve test edilir. Ka
 - **Rıza metni sürümü** `HEALTH_CONSENT_VERSION = 1` (`store.ts`); metin değişirse artırılır.
 - **Ölçüm zamanı** formda tarayıcının `datetime-local` alanından gelir ve Türkiye saati (UTC+3) kabul edilir.
 - **Migration 0015 elle uygulanmalı** (Supabase SQL editörü ya da CLI); uygulanmadan `/saglik` hata verir.
+
+## S2 uygulama notları
+- **Kapsam:** Uyku Takibi, Etkili Aktivite, Spor Rekoru. Yeni migration gerekmedi (0015'teki `metric` kısıtı on bir başlığı da kabul ediyordu).
+- **Uyku:** Yatış ve kalkış saati girilir; süre gece yarısını aşacak şekilde hesaplanır (`derive`). Kayıt, uyanış anıyla tarihlenir; "tarih" alanı uyanış günüdür. 7–9 saat aralığı; tek gece hiçbir zaman `watch` üstüne çıkmaz, üst üste 3 gece aralık dışındaysa "doktoruna danış" denir. Yatış saati düzeni (ortalama ve sapma), yatış saatleri 18:00'den ölçülerek hesaplanır (23:30 ile 00:30 arası 1 saat).
+- **Aktivite:** Haftalık 150 dk hedef çubuğu (son 7 gün). Adım sayısı ortalaması gösterilir ama dakika eksenine çizilmez (iki ölçek tek eksende olmaz).
+- **Spor:** Tür başına en uzun süre, en uzun mesafe, en iyi tempo (koşu, yürüyüş) ya da en yüksek hız (bisiklet). Rekor sayılması için aynı türde daha önceki bir antrenmanı geçmek gerekir; ilk antrenman başlangıç noktasıdır. Eşitlikte önceki antrenman rekoru tutar.
+- **İki kayıt aracı:** `log_health_entry` (altı ölçüm) ve `log_lifestyle_entry` (uyku, aktivite, spor); ikisi de strict dışı, bütçe testi ikisini de korur.
+- **Rıza sürümü 2:** Rıza metni yeni veri türlerini saydığı için `HEALTH_CONSENT_VERSION` 2 oldu; S1 rızası verenlerden yeniden onay istenir (veri silinmez, onaya kadar okunamaz).
+- Spor için 366 gün / 500 satıra kadar okunur (rekorlar tüm geçmişten); diğer başlıklar 90 gün.
 
 ## 10. Öneriler
 - **Önce S1.** Tansiyon, kan şekeri ve kilo en sık takip edilen başlıklar; sohbetten kayıt Yâver'in en güçlü yanı.

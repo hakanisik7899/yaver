@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENABLED_METRICS, formatHeadline, isEnabledMetric, localToIso, metricLabel, parseValues } from "./metrics";
+import { ENABLED_METRICS, formatDuration, formatHeadline, isEnabledMetric, localToIso, metricLabel, parseValues } from "./metrics";
 
 describe("parseValues", () => {
   it("accepts a blood pressure reading and drops fields it does not use", () => {
@@ -52,13 +52,62 @@ describe("formatHeadline", () => {
 
 describe("metrics", () => {
   it("knows which metrics are enabled and their labels", () => {
-    expect(ENABLED_METRICS).toHaveLength(6);
+    expect(ENABLED_METRICS).toHaveLength(9);
     expect(isEnabledMetric("heart")).toBe(true);
-    expect(isEnabledMetric("sleep")).toBe(false);
+    expect(isEnabledMetric("sleep")).toBe(true);
+    expect(isEnabledMetric("cycle")).toBe(false);
     expect(metricLabel("blood_pressure")).toBe("Tansiyon");
     expect(metricLabel("sleep")).toBe("Uyku Takibi");
+    expect(metricLabel("burnout")).toBe("Tükenmişlik");
   });
   it("converts a Türkiye local date and time to an instant", () => {
     expect(localToIso("2026-12-06", "08:30")).toBe("2026-12-06T05:30:00.000Z");
+  });
+});
+
+describe("sleep", () => {
+  it("computes the duration from bed and wake time, across midnight", () => {
+    expect(parseValues("sleep", { bed: "23:30", wake: "07:00" })).toEqual({ ok: true, data: { bed: "23:30", wake: "07:00", minutes: 450 } });
+    expect(parseValues("sleep", { bed: "01:15", wake: "08:45", quality: 4, awakenings: 2 })).toEqual({
+      ok: true,
+      data: { bed: "01:15", wake: "08:45", minutes: 450, quality: 4, awakenings: 2 },
+    });
+  });
+  it("ignores a minutes value the caller makes up", () => {
+    const r = parseValues("sleep", { bed: "23:00", wake: "07:00", minutes: 999 });
+    expect(r).toMatchObject({ ok: true, data: { minutes: 480 } });
+  });
+  it("rejects a naps below 30 minutes, a missing time and an equal bed and wake time", () => {
+    expect(parseValues("sleep", { bed: "14:00", wake: "14:10" }).ok).toBe(false);
+    expect(parseValues("sleep", { bed: "23:00" })).toEqual({ ok: false, message: "Kalkış saati gerekli." });
+    expect(parseValues("sleep", { bed: "23:00", wake: "23:00" }).ok).toBe(false);
+    expect(parseValues("sleep", { bed: "25:00", wake: "07:00" }).ok).toBe(false);
+  });
+  it("formats the headline", () => {
+    expect(formatHeadline("sleep", { bed: "23:30", wake: "07:00", minutes: 450 })).toBe("7 sa 30 dk (23:30–07:00)");
+  });
+});
+
+describe("activity and sport", () => {
+  it("validates active minutes with optional steps", () => {
+    expect(parseValues("activity", { active_min: 45, steps: 8200 })).toEqual({ ok: true, data: { active_min: 45, steps: 8200 } });
+    expect(parseValues("activity", { active_min: 0 }).ok).toBe(false);
+    expect(formatHeadline("activity", { active_min: 45, steps: 8200 })).toBe("45 dk hareket · 8.200 adım");
+    expect(formatHeadline("activity", { active_min: 30 })).toBe("30 dk hareket");
+  });
+  it("needs a sport type and a duration", () => {
+    expect(parseValues("sport", { type: "run", minutes: 32, km: 5.2 })).toEqual({ ok: true, data: { type: "run", minutes: 32, km: 5.2 } });
+    expect(parseValues("sport", { minutes: 32 })).toEqual({ ok: false, message: "Spor türü gerekli." });
+    expect(parseValues("sport", { type: "darts", minutes: 32 }).ok).toBe(false);
+    expect(formatHeadline("sport", { type: "run", minutes: 32, km: 5.2 })).toBe("Koşu · 5,2 km · 32 dk");
+    expect(formatHeadline("sport", { type: "gym", minutes: 75 })).toBe("Spor salonu · 1 sa 15 dk");
+  });
+});
+
+describe("formatDuration", () => {
+  it("writes hours and minutes", () => {
+    expect(formatDuration(450)).toBe("7 sa 30 dk");
+    expect(formatDuration(60)).toBe("1 sa");
+    expect(formatDuration(45)).toBe("45 dk");
   });
 });

@@ -56,8 +56,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Sağlık verileri (isteğe bağlı, yalnızca açık rızanla):</strong> Sağlık sayfasından ya da
-            sohbette söylediğin ölçümler (tansiyon, kan şekeri, kilo, nabız, kan oksijeni, solunum hızı), ölçüm
-            zamanı, notun ve istersen boyun ile hedef kilon. Rıza vermezsen bu veriler kaydedilmez.
+            sohbette söylediğin ölçümler (tansiyon, kan şekeri, kilo, nabız, kan oksijeni, solunum hızı), uykun
+            (yatış ve kalkış saati, kalitesi), hareket dakikaların ve adım sayın, antrenmanların (tür, süre, mesafe,
+            kalori), ölçüm zamanı, notun ve istersen boyun ile hedef kilon. Rıza vermezsen bu veriler kaydedilmez.
+            Yeni bir veri türü eklendiğinde rızan yeniden istenir.
           </li>
           <li>
             <strong>Geri bildirimler:</strong> uygulama içinden gönderdiğin mesaj, türü, hangi sayfada olduğun ve

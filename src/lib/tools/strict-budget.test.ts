@@ -47,10 +47,12 @@ describe("strict tool schema budget", () => {
     expect(totals.unions).toBeLessThanOrEqual(LIMITS.unions);
   });
 
-  it("sends the health logging tool non-strict (too many optional fields) but still validates it", () => {
-    const log = tools.find((t) => t.name === "log_health_entry");
-    expect(log?.strict).toBe(false);
+  it("sends the health logging tools non-strict (too many optional fields) but still validates them", () => {
+    for (const name of ["log_health_entry", "log_lifestyle_entry"]) {
+      expect(tools.find((t) => t.name === name)?.strict).toBe(false);
+      expect(registry.get(name)?.input.safeParse({ metric: "heart", bogus: 1 }).success).toBe(false);
+    }
     expect(registry.get("log_health_entry")?.input.safeParse({ metric: "heart", bpm: 72 }).success).toBe(true);
-    expect(registry.get("log_health_entry")?.input.safeParse({ metric: "heart", bogus: 1 }).success).toBe(false);
+    expect(registry.get("log_lifestyle_entry")?.input.safeParse({ metric: "sport", sport_type: "run", sport_minutes: 30 }).success).toBe(true);
   });
 });

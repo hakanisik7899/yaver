@@ -64,3 +64,42 @@ describe("summarize", () => {
     expect(summarize("weight", [kg(1, 70)], now).latest?.assessment).toBeNull();
   });
 });
+
+describe("summarize: sleep, activity and sport", () => {
+  const sleepNight = (d: number, minutes: number, bed = "23:00") => ({ recorded_at: daysAgo(d), data: { bed, wake: "07:00", minutes } });
+
+  it("averages sleep in hours and reports bedtime regularity", () => {
+    const s = summarize("sleep", [sleepNight(1, 450), sleepNight(2, 420), sleepNight(3, 480)], now);
+    expect(s.series[0]).toMatchObject({ avg7: 7.5, avg30: 7.5, min30: 7, max30: 8 });
+    expect(s.latest?.headline).toBe("7 sa 30 dk (23:00–07:00)");
+    expect(s.extras.bedtime).toMatchObject({ avg: "23:00", spreadMin: 0, nights: 3 });
+  });
+
+  it("raises sustained short nights to a doctor hint", () => {
+    const s = summarize("sleep", [sleepNight(1, 300), sleepNight(2, 330), sleepNight(3, 360)], now);
+    expect(s.sustained).toBe(true);
+    expect(s.assessment).toMatchObject({ level: "consult" });
+  });
+
+  it("uses the weekly goal as the activity assessment and averages steps without charting them", () => {
+    const act = (d: number, active_min: number, steps: number) => ({ recorded_at: daysAgo(d), data: { active_min, steps } });
+    const s = summarize("activity", [act(1, 80, 9000), act(2, 80, 7000)], now);
+    expect(s.extras.weekly).toMatchObject({ activeMin: 160, avgSteps: 8000 });
+    expect(s.assessment).toMatchObject({ level: "ok" });
+    expect(s.latest?.assessment).toBeNull();
+    expect(s.series.map((x) => [x.key, x.avg7])).toEqual([["active_min", 80], ["steps", 8000]]);
+  });
+
+  it("collects workout records and the week's totals", () => {
+    const w = (id: string, d: number, minutes: number, km: number) => ({ id, recorded_at: daysAgo(d), data: { type: "run", minutes, km } });
+    const s = summarize("sport", [w("a", 2, 30, 5), w("b", 20, 60, 10)], now);
+    expect(s.extras.sport?.week).toEqual({ count: 1, minutes: 30 });
+    expect(s.extras.sport?.records.find((r) => r.kind === "distance")?.value).toBe("10 km");
+    expect(s.assessment).toBeNull();
+  });
+
+  it("has no extras for the vital signs", () => {
+    expect(summarize("heart", [{ recorded_at: daysAgo(1), data: { bpm: 70 } }], now).extras).toEqual({});
+  });
+});
+

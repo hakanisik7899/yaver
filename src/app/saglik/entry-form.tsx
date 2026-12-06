@@ -10,6 +10,7 @@ const inputClass =
 /** Measurement form, generated from the metric's field list. Date and time default to now. */
 export function EntryForm({ metric, maxLocal }: { metric: EnabledMetric; maxLocal: string }) {
   const def = metricDef(metric);
+  const isSleep = metric === "sleep";
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -22,10 +23,12 @@ export function EntryForm({ metric, maxLocal }: { metric: EnabledMetric; maxLoca
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         const values: Record<string, string> = {};
-        for (const f of def.fields) values[f.key] = String(data.get(f.key) ?? "");
-        // datetime-local is "YYYY-MM-DDTHH:MM", read as Türkiye time; empty means now.
+        for (const f of def.fields) if (!f.hidden) values[f.key] = String(data.get(f.key) ?? "");
+        // Sleep is dated by its wake-up day (date input). Otherwise datetime-local is
+        // "YYYY-MM-DDTHH:MM", read as Türkiye time; empty means now.
         const when = String(data.get("when") ?? "");
-        const [date, time] = when ? when.split("T") : [undefined, undefined];
+        const wakeDay = String(data.get("date") ?? "");
+        const [date, time] = isSleep ? [wakeDay || undefined, undefined] : when ? when.split("T") : [undefined, undefined];
         const note = String(data.get("note") ?? "").trim();
         setMessage(null);
         startTransition(async () => {
@@ -38,7 +41,7 @@ export function EntryForm({ metric, maxLocal }: { metric: EnabledMetric; maxLoca
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        {def.fields.map((f) => (
+        {def.fields.filter((f) => !f.hidden).map((f) => (
           <label key={f.key} className="space-y-1 text-sm">
             <span className="text-xs text-[var(--muted)]">
               {f.label}
@@ -56,6 +59,8 @@ export function EntryForm({ metric, maxLocal }: { metric: EnabledMetric; maxLoca
                   </option>
                 ))}
               </select>
+            ) : f.type === "time" ? (
+              <input name={f.key} type="time" required={!f.optional} className={inputClass} />
             ) : (
               <input
                 name={f.key}
@@ -70,10 +75,17 @@ export function EntryForm({ metric, maxLocal }: { metric: EnabledMetric; maxLoca
             )}
           </label>
         ))}
-        <label className="space-y-1 text-sm">
-          <span className="text-xs text-[var(--muted)]">Ölçüm zamanı · boş bırakırsan şimdi</span>
-          <input name="when" type="datetime-local" max={maxLocal} className={inputClass} />
-        </label>
+        {isSleep ? (
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-[var(--muted)]">Uyanış günü · boş bırakırsan bugün</span>
+            <input name="date" type="date" max={maxLocal.slice(0, 10)} className={inputClass} />
+          </label>
+        ) : (
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-[var(--muted)]">{metric === "sport" ? "Başlangıç zamanı" : "Ölçüm zamanı"} · boş bırakırsan şimdi</span>
+            <input name="when" type="datetime-local" max={maxLocal} className={inputClass} />
+          </label>
+        )}
         <label className="space-y-1 text-sm">
           <span className="text-xs text-[var(--muted)]">Not · isteğe bağlı</span>
           <input name="note" maxLength={200} className={inputClass} />

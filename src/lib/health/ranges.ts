@@ -137,6 +137,17 @@ function weight(kg: number, heightCm?: number | null): Assessment | null {
   return { level: "watch", label: "Obezite aralığı (VKİ ≥ 30)", advice: "Doktorunla ya da diyetisyenle bir plan yapmak iyi olur." };
 }
 
+/** One night's sleep against the 7–9 hour recommendation for adults. */
+function sleep(minutes: number): Assessment {
+  const h = minutes / 60;
+  if (h >= 7 && h <= 9) return { level: "ok", label: "Önerilen aralıkta (7–9 saat)" };
+  if (h > 9 && h <= 10) return { level: "info", label: "Biraz uzun" };
+  if (h > 10) return { level: "watch", label: "Çok uzun", advice: "Sürekli çok uzun uyuyor ve yine de yorgun uyanıyorsan doktoruna danış." };
+  if (h >= 6) return { level: "watch", label: "Biraz kısa", advice: "Bu gece biraz daha erken yatmayı dene." };
+  if (h >= 4) return { level: "watch", label: "Kısa", advice: "Bu gece erken yat; uykusuzluk sürüyorsa doktoruna danış." };
+  return { level: "watch", label: "Çok kısa", advice: "Bugün kendine yüklenme, bu gece erken yat; uykusuzluk sürüyorsa doktoruna danış." };
+}
+
 /** Assessment of one measurement, or null when it cannot be judged (e.g. weight without height). */
 export function assess(metric: EnabledMetric, data: Record<string, unknown>, ctx: AssessContext = {}): Assessment | null {
   switch (metric) {
@@ -166,5 +177,13 @@ export function assess(metric: EnabledMetric, data: Record<string, unknown>, ctx
       const kg = n(data.kg);
       return kg !== undefined ? weight(kg, ctx.heightCm) : null;
     }
+    case "sleep": {
+      const m = n(data.minutes);
+      return m !== undefined ? sleep(m) : null;
+    }
+    // Active minutes and workouts are judged over a week (see lifestyle.ts), not per entry.
+    case "activity":
+    case "sport":
+      return null;
   }
 }

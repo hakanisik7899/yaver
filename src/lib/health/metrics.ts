@@ -1,5 +1,6 @@
 /** Health metrics: what is stored for each, how it is validated and shown (pure). */
 import { z } from "zod";
+import { TIME_REGEX } from "../time";
 
 export const HEALTH_METRICS = [
   "heart",
@@ -16,9 +17,24 @@ export const HEALTH_METRICS = [
 ] as const;
 export type HealthMetric = (typeof HEALTH_METRICS)[number];
 
-/** Metrics that can be logged today (phase S1); the rest are planned. */
-export const ENABLED_METRICS = ["blood_pressure", "blood_sugar", "weight", "heart", "spo2", "respiration"] as const;
+/** Metrics that can be logged today (phases S1 and S2); the rest are planned. */
+export const ENABLED_METRICS = [
+  "blood_pressure",
+  "blood_sugar",
+  "weight",
+  "heart",
+  "spo2",
+  "respiration",
+  "sleep",
+  "activity",
+  "sport",
+] as const;
 export type EnabledMetric = (typeof ENABLED_METRICS)[number];
+
+/** Measurements taken with a device or by hand: logged with log_health_entry. */
+export const VITAL_METRICS = ["blood_pressure", "blood_sugar", "weight", "heart", "spo2", "respiration"] as const;
+/** Sleep, activity and workouts: logged with log_lifestyle_entry. */
+export const LIFESTYLE_METRICS = ["sleep", "activity", "sport"] as const;
 
 export function isEnabledMetric(m: string): m is EnabledMetric {
   return (ENABLED_METRICS as readonly string[]).includes(m);
@@ -26,9 +42,6 @@ export function isEnabledMetric(m: string): m is EnabledMetric {
 
 /** Planned metrics, shown as "coming soon" on the health page. */
 export const COMING_METRICS: { metric: HealthMetric; label: string }[] = [
-  { metric: "sleep", label: "Uyku Takibi" },
-  { metric: "activity", label: "Etkili Aktivite" },
-  { metric: "sport", label: "Spor Rekoru" },
   { metric: "burnout", label: "Tükenmişlik" },
   { metric: "cycle", label: "Adet Döngüsü" },
 ];
@@ -44,12 +57,28 @@ export const GLUCOSE_CONTEXT_LABEL: Record<GlucoseContext, string> = {
 
 export const ARM_LABEL = { left: "Sol kol", right: "Sağ kol" } as const;
 
+export const SPORT_TYPES = ["run", "walk", "cycle", "swim", "gym", "yoga", "other"] as const;
+export type SportType = (typeof SPORT_TYPES)[number];
+export const SPORT_TYPE_LABEL: Record<SportType, string> = {
+  run: "Koşu",
+  walk: "Yürüyüş",
+  cycle: "Bisiklet",
+  swim: "Yüzme",
+  gym: "Spor salonu",
+  yoga: "Yoga / Pilates",
+  other: "Diğer",
+};
+
+export const SLEEP_QUALITY_LABEL: Record<number, string> = { 1: "Çok kötü", 2: "Kötü", 3: "Orta", 4: "İyi", 5: "Çok iyi" };
+
 /** One input in the entry form. */
 export interface FieldDef {
   key: string;
   label: string;
   unit?: string;
-  type: "number" | "select";
+  type: "number" | "select" | "time";
+  /** Derived from the other fields (see MetricDef.derive): validated and stored, not asked in the form. */
+  hidden?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -63,6 +92,10 @@ export interface SeriesDef {
   label: string;
   /** Decimals shown for averages. */
   decimals: number;
+  /** Stored value divided by this for display and charts (sleep: minutes stored, hours shown). */
+  divisor?: number;
+  /** false: averaged but not drawn (a second scale such as steps never shares an axis). */
+  chart?: boolean;
 }
 
 export interface MetricDef {
@@ -74,6 +107,8 @@ export interface MetricDef {
   series: SeriesDef[];
   /** Short reference text under the chart. */
   reference: string;
+  /** Adds values computed from the input (e.g. sleep minutes from bed and wake time) before validation. */
+  derive?: (raw: Record<string, unknown>) => Record<string, unknown>;
 }
 
 const num = (min: number, max: number) => z.number().min(min).max(max);
@@ -166,6 +201,76 @@ const ENABLED_DEFS: Record<EnabledMetric, MetricDef> = {
     series: [{ key: "rpm", label: "Nefes / dk", decimals: 0 }],
     reference: "Yetişkinde dinlenikte dakikada 12–20 nefes normal kabul edilir.",
   },
+  sleep: {
+    label: "Uyku Takibi",
+    unit: "saat",
+    schema: z.strictObject({
+      bed: z.string().regex(TIME_REGEX),
+      wake: z.string().regex(TIME_REGEX),
+      minutes: int(30, 960),
+      quality: int(1, 5).optional(),
+      awakenings: int(0, 20).optional(),
+    }),
+    fields: [
+      { key: "bed", label: "Yatış saati", type: "time" },
+      { key: "wake", label: "Kalkış saati", type: "time" },
+      { key: "minutes", label: "Uyku süresi", unit: "dk", type: "number", min: 30, max: 960, step: 1, hidden: true },
+      {
+        key: "quality",
+        label: "Uyku kalitesi",
+        type: "select",
+        optional: true,
+        options: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} · ${SLEEP_QUALITY_LABEL[n]}` })),
+      },
+      { key: "awakenings", label: "Gece uyanma sayısı", type: "number", min: 0, max: 20, step: 1, optional: true },
+    ],
+    series: [{ key: "minutes", label: "Uyku süresi", decimals: 1, divisor: 60 }],
+    reference: "Yetişkinler için önerilen uyku süresi gecede 7–9 saattir. Düzenli yatış saati de süre kadar önemlidir.",
+    // Bed and wake times are asked; the duration (across midnight) is computed.
+    derive: (raw) => {
+      const mins = (v: unknown) => (typeof v === "string" && TIME_REGEX.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
+      const bed = mins(raw.bed);
+      const wake = mins(raw.wake);
+      return bed === null || wake === null ? raw : { ...raw, minutes: (wake - bed + 1440) % 1440 };
+    },
+  },
+  activity: {
+    label: "Etkili Aktivite",
+    unit: "dk",
+    schema: z.strictObject({ active_min: int(1, 1440), steps: int(0, 100000).optional() }),
+    fields: [
+      { key: "active_min", label: "Orta/yüksek tempolu hareket", unit: "dk", type: "number", min: 1, max: 1440, step: 1 },
+      { key: "steps", label: "Adım sayısı (günün toplamı)", type: "number", min: 0, max: 100000, step: 1, optional: true },
+    ],
+    series: [
+      { key: "active_min", label: "Hareket (dk)", decimals: 0 },
+      { key: "steps", label: "Adım", decimals: 0, chart: false },
+    ],
+    reference: "DSÖ, yetişkinler için haftada en az 150 dakika orta tempolu (ya da 75 dakika yüksek tempolu) hareket önerir; tempolu yürüyüş orta tempoya girer.",
+  },
+  sport: {
+    label: "Spor Rekoru",
+    unit: "dk",
+    schema: z.strictObject({
+      type: z.enum(SPORT_TYPES),
+      minutes: int(1, 1440),
+      km: num(0.1, 1000).optional(),
+      kcal: int(1, 10000).optional(),
+    }),
+    fields: [
+      {
+        key: "type",
+        label: "Spor türü",
+        type: "select",
+        options: SPORT_TYPES.map((t) => ({ value: t, label: SPORT_TYPE_LABEL[t] })),
+      },
+      { key: "minutes", label: "Süre", unit: "dk", type: "number", min: 1, max: 1440, step: 1 },
+      { key: "km", label: "Mesafe", unit: "km", type: "number", min: 0.1, max: 1000, step: 0.1, optional: true },
+      { key: "kcal", label: "Kalori", unit: "kcal", type: "number", min: 1, max: 10000, step: 1, optional: true },
+    ],
+    series: [{ key: "minutes", label: "Süre (dk)", decimals: 0 }],
+    reference: "Rekorlar, her spor türü için kaydettiğin en uzun süre, en uzun mesafe ve en iyi tempodan hesaplanır.",
+  },
 };
 
 export function metricDef(metric: EnabledMetric): MetricDef {
@@ -181,9 +286,10 @@ export type ParsedValues = { ok: true; data: Record<string, unknown> } | { ok: f
 /** Validates the fields a metric needs; ignores anything else in `raw`. Messages are Turkish. */
 export function parseValues(metric: EnabledMetric, raw: Record<string, unknown>): ParsedValues {
   const def = ENABLED_DEFS[metric];
+  const source = def.derive ? def.derive(raw) : raw;
   const pick: Record<string, unknown> = {};
   for (const f of def.fields) {
-    const v = raw[f.key];
+    const v = source[f.key];
     if (v !== undefined && v !== null && v !== "") pick[f.key] = v;
   }
   const parsed = def.schema.safeParse(pick);
@@ -199,6 +305,14 @@ export function parseValues(metric: EnabledMetric, raw: Record<string, unknown>)
     return { ok: false, message: `${field.label} geçerli bir sayı olmalı${range}.` };
   }
   return { ok: false, message: `${field.label} geçersiz.` };
+}
+
+/** 450 -> "7 sa 30 dk"; 45 -> "45 dk". */
+export function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (h === 0) return `${m} dk`;
+  return m === 0 ? `${h} sa` : `${h} sa ${m} dk`;
 }
 
 const nf = (digits: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
@@ -221,6 +335,15 @@ export function formatHeadline(metric: EnabledMetric, data: Record<string, unkno
       return `%${n("spo2")}`;
     case "respiration":
       return `${n("rpm")} /dk`;
+    case "sleep":
+      return `${typeof data.minutes === "number" ? formatDuration(data.minutes) : "?"} (${String(data.bed)}–${String(data.wake)})`;
+    case "activity":
+      return `${n("active_min")} dk hareket${typeof data.steps === "number" ? ` · ${n("steps")} adım` : ""}`;
+    case "sport": {
+      const type = SPORT_TYPE_LABEL[data.type as SportType] ?? "Spor";
+      const parts = [type, typeof data.km === "number" ? `${n("km", 1)} km` : null, typeof data.minutes === "number" ? formatDuration(data.minutes) : null];
+      return parts.filter(Boolean).join(" · ");
+    }
   }
 }
 

@@ -20,7 +20,7 @@ async function MetricCard({ userId, metric, heightCm }: { userId: string; metric
   const def = metricDef(metric);
   const entries = await listHealthEntries(userId, metric, 60);
   const s = summarize(metric, entries, nowMs(), { heightCm });
-  const assessment = s.sustainedAssessment ?? s.latest?.assessment ?? null;
+  const assessment = s.assessment;
 
   return (
     <Link
