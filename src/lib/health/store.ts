@@ -90,7 +90,26 @@ export async function addHealthEntry(userId: string, input: EntryInput, now = ne
   if (!parsed.ok) return { ok: false, message: parsed.message };
 
   let recordedAt = now.toISOString();
-  if (input.metric === "sleep") {
+  if (input.metric === "cycle") {
+    // A period is dated by its first day (start of that day, Türkiye time).
+    const start = parsed.data.start as string;
+    const end = parsed.data.end as string | undefined;
+    if (start > todayLocal()) return { ok: false, message: "Başlangıç günü gelecekte olamaz." };
+    if (end && end > todayLocal()) return { ok: false, message: "Bitiş günü gelecekte olamaz." };
+    recordedAt = localToIso(start, "00:00");
+    // Guard against logging the same period twice.
+    const around = Date.parse(recordedAt);
+    const { data: near, error: nearError } = await createAdminClient()
+      .from("health_entries")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("metric", "cycle")
+      .gte("recorded_at", new Date(around - 2 * 86_400_000).toISOString())
+      .lte("recorded_at", new Date(around + 2 * 86_400_000).toISOString())
+      .limit(1);
+    if (nearError) throw nearError;
+    if (near?.length) return { ok: false, message: "Bu tarihe yakın bir adet kaydın zaten var." };
+  } else if (input.metric === "sleep") {
     // A night is dated by the wake-up: `date` is the wake-up day (default today).
     recordedAt = localToIso(input.date ?? todayLocal(), parsed.data.wake as string);
   } else if (input.date || input.time) {
@@ -153,12 +172,38 @@ export async function newSportRecords(userId: string, entryId: string): Promise<
   return newRecords({ id: entry.id, recorded_at: entry.recorded_at, data: entry.data }, all.filter((e) => e.id !== entryId));
 }
 
+/** Closes a period that was logged with only its first day. Cycle entries only. */
+export async function endCycleEntry(userId: string, entryId: string, end: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("health_entries")
+    .select("data")
+    .eq("id", entryId)
+    .eq("user_id", userId)
+    .eq("metric", "cycle")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return { ok: false, message: "Kayıt bulunamadı." };
+  if (end > todayLocal()) return { ok: false, message: "Bitiş günü gelecekte olamaz." };
+
+  const parsed = parseValues("cycle", { ...(data.data as Record<string, unknown>), end });
+  if (!parsed.ok) return { ok: false, message: parsed.message };
+  const { error: updateError } = await db.from("health_entries").update({ data: parsed.data }).eq("id", entryId).eq("user_id", userId);
+  if (updateError) throw updateError;
+  return { ok: true };
+}
+
+/**
+ * Deletes one entry for the chat tool. Cycle entries are excluded on purpose: the assistant
+ * never touches them (the user deletes them on the cycle page, under RLS).
+ */
 export async function deleteHealthEntry(userId: string, entryId: string): Promise<boolean> {
   const { data, error } = await createAdminClient()
     .from("health_entries")
     .delete()
     .eq("id", entryId)
     .eq("user_id", userId)
+    .neq("metric", "cycle")
     .select("id");
   if (error) throw error;
   return (data?.length ?? 0) > 0;

@@ -1,14 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import {
-  ENABLED_METRICS,
   formatHeadline,
   LIFESTYLE_METRICS,
   metricDef,
   metricLabel,
   SPORT_TYPES,
+  STANDARD_METRICS,
   VITAL_METRICS,
-  type EnabledMetric,
+  type StandardMetric,
 } from "@/lib/health/metrics";
 import {
   addHealthEntry,
@@ -29,7 +29,9 @@ import { defineTool } from "../registry";
 //  - reports facts and reference ranges, never a diagnosis.
 // Logging is Yaver's own reversible data, so it runs at L4 like tasks.
 
-const METRIC = z.enum(ENABLED_METRICS).describe("Which health metric");
+// The menstrual cycle is deliberately not here: its data never goes through the chat (no tool can
+// log, list, summarise or delete it). health.test.ts checks every tool schema for this.
+const METRIC = z.enum(STANDARD_METRICS).describe("Which health metric");
 
 interface EntryFields {
   date?: string;
@@ -38,7 +40,7 @@ interface EntryFields {
 }
 
 /** Saves one entry and shapes the tool result (shared by both logging tools). */
-async function logEntry(userId: string, metric: EnabledMetric, values: Record<string, unknown>, f: EntryFields) {
+async function logEntry(userId: string, metric: StandardMetric, values: Record<string, unknown>, f: EntryFields) {
   if (!(await hasHealthConsent(userId))) return CONSENT_REQUIRED;
   const result = await addHealthEntry(userId, { metric, values, ...f, source: "chat" });
   if (!result.ok) return { saved: false, error: result.message };

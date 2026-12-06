@@ -58,7 +58,9 @@ export default function PrivacyPage() {
             <strong>Sağlık verileri (isteğe bağlı, yalnızca açık rızanla):</strong> Sağlık sayfasından ya da
             sohbette söylediğin ölçümler (tansiyon, kan şekeri, kilo, nabız, kan oksijeni, solunum hızı), uykun
             (yatış ve kalkış saati, kalitesi), hareket dakikaların ve adım sayın, antrenmanların (tür, süre, mesafe,
-            kalori), ölçüm zamanı, notun ve istersen boyun ile hedef kilon. Rıza vermezsen bu veriler kaydedilmez.
+            kalori), adet döngün (başlangıç ve bitiş günü, akış, belirtiler), ölçüm zamanı, notun ve istersen boyun ile hedef
+            kilon. Rıza vermezsen bu veriler kaydedilmez. Adet döngüsü verilerin sohbette hiç kullanılmaz ve yapay zekâ
+            modeline gönderilmez; yalnızca Sağlık sayfasında senin için gösterilir.
             Yeni bir veri türü eklendiğinde rızan yeniden istenir.
           </li>
           <li>
@@ -120,7 +122,7 @@ export default function PrivacyPage() {
           <li>
             <strong>Anthropic</strong> — yanıtları üreten yapay zekâ modeli (Claude). Bir isteği yanıtlamak için
             gereken içerik (mesajın, ilgili takvim ve e-posta bilgileri, fatura PDF&apos;leri, rıza verdiysen
-            sohbette sorduğun sağlık değerlerin) modele gönderilir.
+            sohbette sorduğun sağlık değerlerin; adet döngüsü verilerin hiçbir zaman) modele gönderilir.
             Web araştırması da Anthropic üzerinden yapılır.
           </li>
           <li>

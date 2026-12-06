@@ -1,6 +1,6 @@
 # Sağlık Verileri modülü: gereksinimler ve yapılandırma planı
 
-Durum: **S1 ve S2 tamamlandı** (aşağıdaki uygulama notları). S3–S5 sırada. Her aşama ayrıca onaylanarak yapılır.
+Durum: **S1, S2 ve S3 tamamlandı** (aşağıdaki uygulama notları). S4–S5 sırada. Her aşama ayrıca onaylanarak yapılır.
 
 ## Bağlam
 Yâver kişisel asistan olarak 11 sağlık başlığını takip edecek: Kalp Sağlığı, Spor Rekoru, Uyku Takibi, Kan Oksijen Doygunluğu, Kilo Yönetimi, Tansiyon, Kan Şekeri, Tükenmişlik, Solunum Hızı, Etkili Aktivite, Adet Döngüsü. Kararlar:
@@ -108,6 +108,15 @@ Eşikler `src/lib/health/ranges.ts` içinde tek yerde tutulur ve test edilir. Ka
 - **İki kayıt aracı:** `log_health_entry` (altı ölçüm) ve `log_lifestyle_entry` (uyku, aktivite, spor); ikisi de strict dışı, bütçe testi ikisini de korur.
 - **Rıza sürümü 2:** Rıza metni yeni veri türlerini saydığı için `HEALTH_CONSENT_VERSION` 2 oldu; S1 rızası verenlerden yeniden onay istenir (veri silinmez, onaya kadar okunamaz).
 - Spor için 366 gün / 500 satıra kadar okunur (rekorlar tüm geçmişten); diğer başlıklar 90 gün.
+
+## S3 uygulama notları (kullanıcı kararlarıyla)
+- **Rıza:** Ayrı bir adet rızası yok; mevcut sağlık rızası geçerli (karar). Metin adet verisini saydığı için rıza sürümü 3 oldu; herkesten metni yeniden onaylaması istenir.
+- **Sohbette hiç anılmaz (karar):** Adet için sohbet aracı yok; `STANDARD_METRICS` (adet hariç) sohbet araçlarının ve genel formun tek metrik listesi. Sohbet aracının silmesi adet satırlarını atlar. Sistem prompt'u modele adet konusunu açmamasını, kullanıcı açarsa tek cümleyle "sohbette ele alınmıyor, Sağlık sayfasından takip edilebilir" demesini söyler. Veri yapay zekâ modeline hiç gitmez; gizlilik metni ve rıza kartı bunu söyler.
+- **Sohbet geçmişi (karar):** Adet verisi sohbete girmediği için sohbet geçmişine de girmez; diğer sağlık değerleri mevcut kurala tabi (sohbet silinince kalkar).
+- **Sayfa:** `/saglik/cycle`: döngü günü, açık adet için "Adet bitti", sonraki adet tahmini, ortalama döngü ve adet süresi, döngü uzunluğu grafiği, kayıt formu (başlangıç, bitiş, akış, belirtiler) ve silinebilir kayıt listesi. Tahmin yalnızca geçmiş başlangıçların takvim ortalamasıdır; doğurganlık, yumurtlama ve korunma yorumu yoktur (testle kilitli).
+- **Kurallar:** 15–60 gün dışındaki aralıklar eksik kayıt sayılıp ortalamadan çıkar; aralık yorumları genel bilgi (döngü 21–35 gün, adet en fazla 7 gün, 90 günü aşan ara). Aynı döneme 2 günden yakın ikinci kayıt reddedilir; adet en fazla 14 gün sürebilir.
+- **Spor türü `cycle` = bisiklet.** Adet metriğinin anahtarı da `cycle` olduğu için isimler çakışıyor; kayıtlı veriyi bozmamak için spor türü yeniden adlandırılmadı. Testler metrik listesine bakar, kelimeye değil.
+- **S4 için kural:** Adet verisi bildirimlere, sabah özetine ve haftalık özete asla girmez.
 
 ## 10. Öneriler
 - **Önce S1.** Tansiyon, kan şekeri ve kilo en sık takip edilen başlıklar; sohbetten kayıt Yâver'in en güçlü yanı.

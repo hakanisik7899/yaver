@@ -9,6 +9,7 @@ import { summarize } from "@/lib/health/summary";
 import { createClient } from "@/lib/supabase/server";
 import { nowMs, USER_TZ } from "@/lib/time";
 import { AppShell } from "../../app-shell";
+import { CycleDetail } from "../cycle-detail";
 import { DeleteEntryButton } from "../delete-entry-button";
 import { EntryForm } from "../entry-form";
 import { Extras } from "../extras";
@@ -43,6 +44,8 @@ async function MetricDetail({ params }: { params: PageProps<"/saglik/[metric]">[
   const userId = data?.claims?.sub;
   if (!userId) return null;
   if (!(await hasHealthConsent(userId))) redirect("/saglik");
+  // The cycle has its own page: it is never read by the chat, so it shares nothing with the generic flow.
+  if (metric === "cycle") return <CycleDetail userId={userId} />;
   await connection(); // everything below depends on the current time
 
   const now = nowMs();

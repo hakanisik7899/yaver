@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { COMING_METRICS, ENABLED_METRICS, metricDef, type EnabledMetric } from "@/lib/health/metrics";
+import { cycleStats, type CycleData } from "@/lib/health/cycle";
+import { COMING_METRICS, ENABLED_METRICS, metricDef, type StandardMetric } from "@/lib/health/metrics";
 import { getHealthProfile, hasHealthConsent, listHealthEntries } from "@/lib/health/store";
 import { summarize } from "@/lib/health/summary";
 import { createClient } from "@/lib/supabase/server";
-import { nowMs, USER_TZ } from "@/lib/time";
+import { nowMs, todayLocal, USER_TZ } from "@/lib/time";
 import { AppShell } from "../app-shell";
 import { ConsentCard } from "./consent-card";
 import { LevelBadge } from "./level-badge";
@@ -15,7 +16,7 @@ export const metadata = { title: "Sağlık Verileri · Yaver" };
 
 const whenFmt = new Intl.DateTimeFormat("tr-TR", { timeZone: USER_TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
-async function MetricCard({ userId, metric, heightCm }: { userId: string; metric: EnabledMetric; heightCm: number | null }) {
+async function MetricCard({ userId, metric, heightCm }: { userId: string; metric: StandardMetric; heightCm: number | null }) {
   await connection(); // the summary depends on the current time
   const def = metricDef(metric);
   const entries = await listHealthEntries(userId, metric, 60);
@@ -41,6 +42,34 @@ async function MetricCard({ userId, metric, heightCm }: { userId: string; metric
   );
 }
 
+const dayFmt = new Intl.DateTimeFormat("tr-TR", { timeZone: "UTC", day: "numeric", month: "long" });
+const fmtDay = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
+
+/** The cycle card reads only the cycle page's own data and shows an estimate, never a chat summary. */
+async function CycleCard({ userId }: { userId: string }) {
+  await connection(); // the estimate depends on today's date
+  const entries = await listHealthEntries(userId, "cycle", 730, 100);
+  const s = cycleStats(entries.map((e) => ({ id: e.id, data: e.data as unknown as CycleData })), todayLocal());
+  const headline = s.ongoing ? `Adet günü ${s.ongoing.day}` : s.nextStart ? `Sonraki adet ~${fmtDay(s.nextStart)}` : s.lastStart ? `Son adet: ${fmtDay(s.lastStart)}` : null;
+
+  return (
+    <Link
+      href="/saglik/cycle"
+      className="glass rise flex min-h-36 flex-col justify-between gap-3 rounded-3xl p-4 transition hover:border-[var(--border-strong)] hover:shadow-[0_0_30px_-8px_var(--accent)]"
+    >
+      <h2 className="font-display text-base font-semibold">{metricDef("cycle").label}</h2>
+      {headline ? (
+        <div className="space-y-1.5">
+          <p className="font-display text-2xl font-semibold">{headline}</p>
+          {s.assessment && <LevelBadge assessment={s.assessment} />}
+        </div>
+      ) : (
+        <p className="text-sm text-[var(--muted)]">Henüz kayıt yok. İlk adet başlangıcını ekle →</p>
+      )}
+    </Link>
+  );
+}
+
 async function HealthHome() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
@@ -55,7 +84,7 @@ async function HealthHome() {
       <div className="grid gap-4 sm:grid-cols-2">
         {ENABLED_METRICS.map((m) => (
           <Suspense key={m} fallback={<div className="glass min-h-36 rounded-3xl p-4 text-sm text-[var(--muted)]">Yükleniyor…</div>}>
-            <MetricCard userId={userId} metric={m} heightCm={profile.height_cm} />
+            {m === "cycle" ? <CycleCard userId={userId} /> : <MetricCard userId={userId} metric={m} heightCm={profile.height_cm} />}
           </Suspense>
         ))}
       </div>

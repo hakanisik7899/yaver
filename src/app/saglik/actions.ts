@@ -2,16 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ENABLED_METRICS, metricDef } from "@/lib/health/metrics";
+import { CYCLE_SYMPTOMS, FLOW_LEVELS, metricDef, STANDARD_METRICS } from "@/lib/health/metrics";
 import {
   addHealthEntry,
+  endCycleEntry,
   grantHealthConsent,
   hasHealthConsent,
   revokeHealthConsent,
   saveHealthProfile,
 } from "@/lib/health/store";
 import { createClient } from "@/lib/supabase/server";
-import { DATE_REGEX, TIME_REGEX } from "@/lib/time";
+import { DATE_REGEX, TIME_REGEX, todayLocal } from "@/lib/time";
 
 // Direct user actions from the health pages (not the agent, so no audit entry).
 // Every write checks consent; deleting uses the user's own session under RLS.
@@ -43,7 +44,7 @@ export async function withdrawHealthConsent() {
 }
 
 const NewEntry = z.object({
-  metric: z.enum(ENABLED_METRICS),
+  metric: z.enum(STANDARD_METRICS),
   values: z.record(z.string(), z.union([z.string(), z.number()])),
   date: z.string().regex(DATE_REGEX).optional(),
   time: z.string().regex(TIME_REGEX).optional(),
@@ -75,6 +76,35 @@ export async function addHealthEntryAction(input: unknown) {
   if (!result.ok) return { ok: false as const, message: result.message };
   refresh();
   return { ok: true as const, entry: result.entry };
+}
+
+const NewPeriod = z.object({
+  start: z.string().regex(DATE_REGEX),
+  end: z.string().regex(DATE_REGEX).optional(),
+  flow: z.enum(FLOW_LEVELS).optional(),
+  symptoms: z.array(z.enum(CYCLE_SYMPTOMS)).optional(),
+});
+
+/** Cycle entries come only from the cycle page: they have their own form, never the chat. */
+export async function addPeriodAction(input: unknown) {
+  const parsed = NewPeriod.safeParse(input);
+  if (!parsed.success) return { ok: false as const, message: "Adet bilgileri geçersiz." };
+  const userId = await currentUserId();
+  if (!(await hasHealthConsent(userId))) return { ok: false as const, message: "Önce sağlık verileri için onay vermelisin." };
+  const result = await addHealthEntry(userId, { metric: "cycle", values: parsed.data, source: "manual" });
+  if (!result.ok) return { ok: false as const, message: result.message };
+  refresh();
+  return { ok: true as const, entry: result.entry };
+}
+
+/** "Adet bitti": sets today as the last day of an open period. */
+export async function endPeriodAction(entryId: string) {
+  if (!z.uuid().safeParse(entryId).success) return { ok: false as const, message: "Kayıt bulunamadı." };
+  const userId = await currentUserId();
+  if (!(await hasHealthConsent(userId))) return { ok: false as const, message: "Önce sağlık verileri için onay vermelisin." };
+  const result = await endCycleEntry(userId, entryId, todayLocal());
+  if (result.ok) refresh();
+  return result;
 }
 
 export async function deleteHealthEntryAction(entryId: string) {

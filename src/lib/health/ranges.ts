@@ -185,5 +185,8 @@ export function assess(metric: EnabledMetric, data: Record<string, unknown>, ctx
     case "activity":
     case "sport":
       return null;
+    // The cycle is judged over several periods (see cycle.ts).
+    case "cycle":
+      return null;
   }
 }

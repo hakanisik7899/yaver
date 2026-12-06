@@ -1,7 +1,7 @@
 /** Averages, trend and "sustained" detection over a metric's entries (pure). */
 import { assess, LEVEL_RANK, type Assessment, type AssessContext } from "./ranges";
 import { bedtimeStats, sportRecords, weeklyActivity, weeklySport, type BedtimeStats, type SportRecord, type WeeklyActivity, type WeeklySport } from "./lifestyle";
-import { formatHeadline, metricDef, type EnabledMetric } from "./metrics";
+import { formatHeadline, metricDef, type StandardMetric } from "./metrics";
 
 export interface HealthEntryLike {
   id?: string;
@@ -58,7 +58,7 @@ function stats(values: number[], digits: number): number | null {
 
 /** `entries` in any order. `now` is a parameter so tests need no clock. */
 export function summarize(
-  metric: EnabledMetric,
+  metric: StandardMetric,
   entries: HealthEntryLike[],
   now: number,
   ctx: AssessContext = {},

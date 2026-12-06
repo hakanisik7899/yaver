@@ -30,6 +30,31 @@ function count(schema: Schema): { optional: number; unions: number } {
   return { optional, unions };
 }
 
+describe("menstrual cycle data stays out of the chat", () => {
+  const health = registry.toClaudeTools().filter((t) => /health|lifestyle/.test(t.name));
+
+  it("has health tools to check; none offers the cycle metric or talks about periods", () => {
+    expect(health.map((t) => t.name).sort()).toEqual(["delete_health_entry", "get_health_summary", "list_health_entries", "log_health_entry", "log_lifestyle_entry"]);
+    for (const t of health) {
+      // (`cycle` is also the cycling sport type, so the metric list is checked, not the word.)
+      const metric = (t.input_schema as { properties?: { metric?: { enum?: string[] } } }).properties?.metric?.enum ?? [];
+      expect(metric, t.name).not.toContain("cycle");
+      expect(JSON.stringify(t), t.name).not.toMatch(/menstr|adet|period|döngü/i);
+    }
+  });
+
+  it("rejects the cycle metric in every health tool input", () => {
+    for (const name of ["log_health_entry", "log_lifestyle_entry", "list_health_entries", "get_health_summary"]) {
+      const tool = registry.get(name)!;
+      expect(tool.input.safeParse({ metric: "cycle", days: 30, start: "2026-12-01" }).success, name).toBe(false);
+    }
+  });
+
+  it("registers no tool whose name is about the cycle", () => {
+    expect(registry.list().filter((t) => /cycle|period|menstr|adet/i.test(t.name))).toEqual([]);
+  });
+});
+
 describe("strict tool schema budget", () => {
   const tools = registry.toClaudeTools();
   const strict = tools.filter((t) => t.strict);

@@ -1,6 +1,6 @@
 /** Health metrics: what is stored for each, how it is validated and shown (pure). */
 import { z } from "zod";
-import { TIME_REGEX } from "../time";
+import { DATE_REGEX, TIME_REGEX } from "../time";
 
 export const HEALTH_METRICS = [
   "heart",
@@ -17,18 +17,16 @@ export const HEALTH_METRICS = [
 ] as const;
 export type HealthMetric = (typeof HEALTH_METRICS)[number];
 
-/** Metrics that can be logged today (phases S1 and S2); the rest are planned. */
-export const ENABLED_METRICS = [
-  "blood_pressure",
-  "blood_sugar",
-  "weight",
-  "heart",
-  "spo2",
-  "respiration",
-  "sleep",
-  "activity",
-  "sport",
-] as const;
+/**
+ * Every enabled metric except the menstrual cycle. Chat tools and the generic entry form accept only
+ * these: cycle data has its own page and is never part of the chat, so the model can neither log,
+ * read nor delete it (enforced by tests on the tool schemas).
+ */
+export const STANDARD_METRICS = ["blood_pressure", "blood_sugar", "weight", "heart", "spo2", "respiration", "sleep", "activity", "sport"] as const;
+export type StandardMetric = (typeof STANDARD_METRICS)[number];
+
+/** Metrics that can be logged today (phases S1 to S3); burnout is still planned. */
+export const ENABLED_METRICS = [...STANDARD_METRICS, "cycle"] as const;
 export type EnabledMetric = (typeof ENABLED_METRICS)[number];
 
 /** Measurements taken with a device or by hand: logged with log_health_entry. */
@@ -41,10 +39,7 @@ export function isEnabledMetric(m: string): m is EnabledMetric {
 }
 
 /** Planned metrics, shown as "coming soon" on the health page. */
-export const COMING_METRICS: { metric: HealthMetric; label: string }[] = [
-  { metric: "burnout", label: "Tükenmişlik" },
-  { metric: "cycle", label: "Adet Döngüsü" },
-];
+export const COMING_METRICS: { metric: HealthMetric; label: string }[] = [{ metric: "burnout", label: "Tükenmişlik" }];
 
 export const GLUCOSE_CONTEXTS = ["fasting", "post_meal", "random", "bedtime"] as const;
 export type GlucoseContext = (typeof GLUCOSE_CONTEXTS)[number];
@@ -69,6 +64,23 @@ export const SPORT_TYPE_LABEL: Record<SportType, string> = {
   other: "Diğer",
 };
 
+export const FLOW_LEVELS = ["light", "medium", "heavy"] as const;
+export const FLOW_LABEL: Record<(typeof FLOW_LEVELS)[number], string> = { light: "Hafif", medium: "Orta", heavy: "Yoğun" };
+
+export const CYCLE_SYMPTOMS = ["cramps", "headache", "mood", "bloating", "fatigue", "backache", "nausea", "tender", "acne"] as const;
+export type CycleSymptom = (typeof CYCLE_SYMPTOMS)[number];
+export const CYCLE_SYMPTOM_LABEL: Record<CycleSymptom, string> = {
+  cramps: "Kramp",
+  headache: "Baş ağrısı",
+  mood: "Ruh hali değişimi",
+  bloating: "Şişkinlik",
+  fatigue: "Yorgunluk",
+  backache: "Bel ağrısı",
+  nausea: "Bulantı",
+  tender: "Göğüs hassasiyeti",
+  acne: "Akne",
+};
+
 export const SLEEP_QUALITY_LABEL: Record<number, string> = { 1: "Çok kötü", 2: "Kötü", 3: "Orta", 4: "İyi", 5: "Çok iyi" };
 
 /** One input in the entry form. */
@@ -76,7 +88,7 @@ export interface FieldDef {
   key: string;
   label: string;
   unit?: string;
-  type: "number" | "select" | "time";
+  type: "number" | "select" | "time" | "date" | "multi";
   /** Derived from the other fields (see MetricDef.derive): validated and stored, not asked in the form. */
   hidden?: boolean;
   min?: number;
@@ -109,6 +121,11 @@ export interface MetricDef {
   reference: string;
   /** Adds values computed from the input (e.g. sleep minutes from bed and wake time) before validation. */
   derive?: (raw: Record<string, unknown>) => Record<string, unknown>;
+}
+
+/** Days of a period from its first to its last day, both counted. */
+function periodDays(start: string, end: string): number {
+  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
 const num = (min: number, max: number) => z.number().min(min).max(max);
@@ -271,6 +288,40 @@ const ENABLED_DEFS: Record<EnabledMetric, MetricDef> = {
     series: [{ key: "minutes", label: "Süre (dk)", decimals: 0 }],
     reference: "Rekorlar, her spor türü için kaydettiğin en uzun süre, en uzun mesafe ve en iyi tempodan hesaplanır.",
   },
+  cycle: {
+    label: "Adet Döngüsü",
+    unit: "gün",
+    schema: z
+      .strictObject({
+        start: z.string().regex(DATE_REGEX),
+        end: z.string().regex(DATE_REGEX).optional(),
+        flow: z.enum(FLOW_LEVELS).optional(),
+        symptoms: z.array(z.enum(CYCLE_SYMPTOMS)).max(CYCLE_SYMPTOMS.length).optional(),
+      })
+      .refine((v) => !v.end || v.end >= v.start, { message: "Bitiş günü başlangıçtan önce olamaz." })
+      .refine((v) => !v.end || periodDays(v.start, v.end) <= 14, { message: "Adet süresi en fazla 14 gün olabilir." }),
+    fields: [
+      { key: "start", label: "Başlangıç günü", type: "date" },
+      { key: "end", label: "Bitiş günü", type: "date", optional: true },
+      {
+        key: "flow",
+        label: "Akış",
+        type: "select",
+        optional: true,
+        options: FLOW_LEVELS.map((f) => ({ value: f, label: FLOW_LABEL[f] })),
+      },
+      {
+        key: "symptoms",
+        label: "Belirtiler",
+        type: "multi",
+        optional: true,
+        options: CYCLE_SYMPTOMS.map((x) => ({ value: x, label: CYCLE_SYMPTOM_LABEL[x] })),
+      },
+    ],
+    // No numeric series: cycle lengths come from the gaps between starts (see cycle.ts).
+    series: [],
+    reference: "Yetişkinlerde döngü genelde 21–35 gün, adet 2–7 gün sürer. Tahminler yaklaşıktır; doğurganlık ya da korunma amacıyla kullanılmamalıdır.",
+  },
 };
 
 export function metricDef(metric: EnabledMetric): MetricDef {
@@ -290,7 +341,7 @@ export function parseValues(metric: EnabledMetric, raw: Record<string, unknown>)
   const pick: Record<string, unknown> = {};
   for (const f of def.fields) {
     const v = source[f.key];
-    if (v !== undefined && v !== null && v !== "") pick[f.key] = v;
+    if (v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0)) pick[f.key] = v;
   }
   const parsed = def.schema.safeParse(pick);
   if (parsed.success) return { ok: true, data: parsed.data };
@@ -339,6 +390,12 @@ export function formatHeadline(metric: EnabledMetric, data: Record<string, unkno
       return `${typeof data.minutes === "number" ? formatDuration(data.minutes) : "?"} (${String(data.bed)}–${String(data.wake)})`;
     case "activity":
       return `${n("active_min")} dk hareket${typeof data.steps === "number" ? ` · ${n("steps")} adım` : ""}`;
+    case "cycle": {
+      const day = (d: unknown) =>
+        typeof d === "string" ? new Intl.DateTimeFormat("tr-TR", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${d}T00:00:00Z`)) : "?";
+      const days = typeof data.start === "string" && typeof data.end === "string" ? ` · ${periodDays(data.start, data.end)} gün` : " · devam ediyor";
+      return `${day(data.start)}${days}`;
+    }
     case "sport": {
       const type = SPORT_TYPE_LABEL[data.type as SportType] ?? "Spor";
       const parts = [type, typeof data.km === "number" ? `${n("km", 1)} km` : null, typeof data.minutes === "number" ? formatDuration(data.minutes) : null];

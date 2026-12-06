@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENABLED_METRICS, formatDuration, formatHeadline, isEnabledMetric, localToIso, metricLabel, parseValues } from "./metrics";
+import { ENABLED_METRICS, STANDARD_METRICS, formatDuration, formatHeadline, isEnabledMetric, localToIso, metricLabel, parseValues } from "./metrics";
 
 describe("parseValues", () => {
   it("accepts a blood pressure reading and drops fields it does not use", () => {
@@ -52,10 +52,14 @@ describe("formatHeadline", () => {
 
 describe("metrics", () => {
   it("knows which metrics are enabled and their labels", () => {
-    expect(ENABLED_METRICS).toHaveLength(9);
+    expect(ENABLED_METRICS).toHaveLength(10);
+    expect(STANDARD_METRICS).toHaveLength(9);
+    expect(STANDARD_METRICS).not.toContain("cycle");
+    expect(ENABLED_METRICS).toContain("cycle");
     expect(isEnabledMetric("heart")).toBe(true);
     expect(isEnabledMetric("sleep")).toBe(true);
-    expect(isEnabledMetric("cycle")).toBe(false);
+    expect(isEnabledMetric("cycle")).toBe(true);
+    expect(isEnabledMetric("burnout")).toBe(false);
     expect(metricLabel("blood_pressure")).toBe("Tansiyon");
     expect(metricLabel("sleep")).toBe("Uyku Takibi");
     expect(metricLabel("burnout")).toBe("Tükenmişlik");
@@ -101,6 +105,30 @@ describe("activity and sport", () => {
     expect(parseValues("sport", { type: "darts", minutes: 32 }).ok).toBe(false);
     expect(formatHeadline("sport", { type: "run", minutes: 32, km: 5.2 })).toBe("Koşu · 5,2 km · 32 dk");
     expect(formatHeadline("sport", { type: "gym", minutes: 75 })).toBe("Spor salonu · 1 sa 15 dk");
+  });
+});
+
+describe("cycle", () => {
+  it("needs a start day; end, flow and symptoms are optional", () => {
+    expect(parseValues("cycle", { start: "2026-12-01" })).toEqual({ ok: true, data: { start: "2026-12-01" } });
+    expect(parseValues("cycle", { start: "2026-12-01", end: "2026-12-05", flow: "medium", symptoms: ["cramps", "mood"] })).toEqual({
+      ok: true,
+      data: { start: "2026-12-01", end: "2026-12-05", flow: "medium", symptoms: ["cramps", "mood"] },
+    });
+    expect(parseValues("cycle", {})).toEqual({ ok: false, message: "Başlangıç günü gerekli." });
+    expect(parseValues("cycle", { start: "2026-12-01", symptoms: [] })).toEqual({ ok: true, data: { start: "2026-12-01" } });
+  });
+  it("rejects an end before the start, a period longer than 14 days and unknown values", () => {
+    expect(parseValues("cycle", { start: "2026-12-05", end: "2026-12-01" }).ok).toBe(false);
+    expect(parseValues("cycle", { start: "2026-12-01", end: "2026-12-14" }).ok).toBe(true); // 14 days
+    expect(parseValues("cycle", { start: "2026-12-01", end: "2026-12-15" }).ok).toBe(false); // 15 days
+    expect(parseValues("cycle", { start: "2026-12-01", flow: "extreme" }).ok).toBe(false);
+    expect(parseValues("cycle", { start: "2026-12-01", symptoms: ["fever"] }).ok).toBe(false);
+    expect(parseValues("cycle", { start: "01.12.2026" }).ok).toBe(false);
+  });
+  it("formats the headline with the period length, or says it is ongoing", () => {
+    expect(formatHeadline("cycle", { start: "2026-12-01", end: "2026-12-05" })).toBe("1 Aralık · 5 gün");
+    expect(formatHeadline("cycle", { start: "2026-12-01" })).toBe("1 Aralık · devam ediyor");
   });
 });
 
