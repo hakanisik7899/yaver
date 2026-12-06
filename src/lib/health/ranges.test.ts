@@ -114,6 +114,19 @@ describe("sleep", () => {
   });
 });
 
+describe("burnout load", () => {
+  const b = (score: number) => assess("burnout", { score });
+  it("grades the weekly load, never beyond a hint to talk to a professional", () => {
+    expect(b(20)?.level).toBe("ok");
+    expect(b(34)?.level).toBe("ok");
+    expect(b(40)?.level).toBe("info");
+    expect(b(60)?.level).toBe("watch");
+    expect(b(75)).toMatchObject({ level: "consult", label: "Çok yüksek yük" });
+    expect(b(75)?.advice).toContain("112");
+    expect(JSON.stringify(b(90))).not.toMatch(/tükenmişlik sendromu|teşhis|depresyon/i);
+  });
+});
+
 it("does not judge single activity or workout entries", () => {
   expect(assess("activity", { active_min: 30 })).toBeNull();
   expect(assess("sport", { type: "run", minutes: 30 })).toBeNull();

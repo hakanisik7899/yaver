@@ -2,7 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { cycleStats, type CycleData } from "@/lib/health/cycle";
-import { COMING_METRICS, ENABLED_METRICS, metricDef, type StandardMetric } from "@/lib/health/metrics";
+import { COMING_METRICS, ENABLED_METRICS, metricDef, PRO_METRICS, type StandardMetric } from "@/lib/health/metrics";
+import { getPlan } from "@/lib/plans/usage";
 import { getHealthProfile, hasHealthConsent, listHealthEntries } from "@/lib/health/store";
 import { summarize } from "@/lib/health/summary";
 import { createClient } from "@/lib/supabase/server";
@@ -10,15 +11,28 @@ import { nowMs, todayLocal, USER_TZ } from "@/lib/time";
 import { AppShell } from "../app-shell";
 import { ConsentCard } from "./consent-card";
 import { LevelBadge } from "./level-badge";
+import { RemindersSection } from "./reminders-section";
 import { RevokeHealthConsent } from "./revoke-button";
+import { WeeklyDigest } from "./weekly-digest";
 
 export const metadata = { title: "Sağlık Verileri · Yaver" };
 
 const whenFmt = new Intl.DateTimeFormat("tr-TR", { timeZone: USER_TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
-async function MetricCard({ userId, metric, heightCm }: { userId: string; metric: StandardMetric; heightCm: number | null }) {
-  await connection(); // the summary depends on the current time
+async function MetricCard({ userId, metric, heightCm, pro }: { userId: string; metric: StandardMetric; heightCm: number | null; pro: boolean }) {
   const def = metricDef(metric);
+  if ((PRO_METRICS as readonly string[]).includes(metric) && !pro) {
+    return (
+      <Link
+        href="/plan"
+        className="glass rise flex min-h-36 flex-col justify-between gap-3 rounded-3xl p-4 transition hover:border-[var(--border-strong)]"
+      >
+        <h2 className="font-display text-base font-semibold">{def.label}</h2>
+        <p className="text-sm text-[var(--muted)]">Haftalık öz değerlendirme ve yük göstergesi Pro planda. Planım →</p>
+      </Link>
+    );
+  }
+  await connection(); // the summary depends on the current time
   const entries = await listHealthEntries(userId, metric, 60);
   const s = summarize(metric, entries, nowMs(), { heightCm });
   const assessment = s.assessment;
@@ -77,22 +91,35 @@ async function HealthHome() {
   if (!userId) return null;
 
   if (!(await hasHealthConsent(userId))) return <ConsentCard />;
-  const profile = await getHealthProfile(userId);
+  const [profile, plan] = await Promise.all([getHealthProfile(userId), getPlan(userId)]);
+  const pro = plan === "pro";
 
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
         {ENABLED_METRICS.map((m) => (
           <Suspense key={m} fallback={<div className="glass min-h-36 rounded-3xl p-4 text-sm text-[var(--muted)]">Yükleniyor…</div>}>
-            {m === "cycle" ? <CycleCard userId={userId} /> : <MetricCard userId={userId} metric={m} heightCm={profile.height_cm} />}
+            {m === "cycle" ? <CycleCard userId={userId} /> : <MetricCard userId={userId} metric={m} heightCm={profile.height_cm} pro={pro} />}
           </Suspense>
         ))}
       </div>
 
-      <section className="glass rise space-y-2 rounded-3xl p-5">
-        <h2 className="font-display text-base font-semibold">Yakında</h2>
-        <p className="text-sm text-[var(--muted)]">{COMING_METRICS.map((m) => m.label).join(" · ")}</p>
-      </section>
+      {pro && (
+        <Suspense fallback={null}>
+          <WeeklyDigest userId={userId} />
+        </Suspense>
+      )}
+
+      <Suspense fallback={null}>
+        <RemindersSection userId={userId} pro={pro} />
+      </Suspense>
+
+      {COMING_METRICS.length > 0 && (
+        <section className="glass rise space-y-2 rounded-3xl p-5">
+          <h2 className="font-display text-base font-semibold">Yakında</h2>
+          <p className="text-sm text-[var(--muted)]">{COMING_METRICS.map((m) => m.label).join(" · ")}</p>
+        </section>
+      )}
 
       <section className="glass rise space-y-3 rounded-3xl p-5">
         <h2 className="font-display text-base font-semibold">Gizlilik</h2>

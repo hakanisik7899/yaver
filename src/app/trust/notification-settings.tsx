@@ -18,6 +18,7 @@ const KINDS: { key: keyof Omit<NotificationPrefs, "quiet_start" | "quiet_end">; 
   { key: "overdue_tasks", label: "Gecikmiş görevler", hint: "Saat 09:00'dan sonra, günde bir kez" },
   { key: "bills", label: "Yaklaşan faturalar", hint: "Son ödeme tarihinden 3 gün önce ve son gün, gündüz" },
   { key: "approvals", label: "Onay bekleyen işlemler", hint: "Bir saatten uzun beklerse, bir kez" },
+  { key: "health_reminders", label: "Sağlık hatırlatmaları ve haftalık özet", hint: "Seçtiğin ölçüm saatlerinde; haftalık özet Pazartesi gündüz (kilit ekranında ölçüm değerleri görünmez)" },
 ];
 
 function urlBase64ToUint8Array(base64: string) {

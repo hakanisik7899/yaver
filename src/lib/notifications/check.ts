@@ -13,6 +13,7 @@ import { taskRefKey, taskReminders, type DueTask } from "./task-reminders";
 import { registry } from "@/lib/tools";
 import { effectiveMode } from "@/lib/tools/policy";
 import type { PermissionMode } from "@/lib/tools/types";
+import { healthNotifications } from "./health";
 import { eventsStartingSoon, inDaytime, inMorningWindow, type NotificationPrefs } from "./rules";
 import { getPrefs, localTimeHHMM, notifyUser, type SendResult } from "./send";
 
@@ -65,6 +66,7 @@ async function allowedReads(userId: string) {
     calendar: allowed("list_calendar_events"),
     tasks: allowed("list_tasks"),
     bills: allowed("list_bills"),
+    health: allowed("list_health_entries"),
   };
 }
 
@@ -122,6 +124,7 @@ async function checkUser(userId: string, now: Date): Promise<SendResult[]> {
     results.push(...(await billsDueSoon(userId, today, prefs, googleOk)));
   }
   if (prefs.approvals) results.push(...(await waitingApprovals(userId, now, prefs)));
+  if (prefs.health_reminders && reads.health) results.push(...(await healthNotifications(userId, now, today, time, prefs)));
   return results;
 }
 

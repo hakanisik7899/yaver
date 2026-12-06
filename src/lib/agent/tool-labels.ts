@@ -18,6 +18,7 @@ export const TOOL_ACTIVITY_LABELS: Record<string, string> = {
   log_lifestyle_entry: "Uyku/aktivite/spor kaydı eklendi",
   list_health_entries: "Sağlık kayıtları okundu",
   get_health_summary: "Sağlık özeti okundu",
+  get_burnout_overview: "Tükenmişlik özeti okundu",
   delete_health_entry: "Silme onaya gönderildi",
   web_search: "Web'de arandı",
 };

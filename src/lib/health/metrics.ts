@@ -22,10 +22,10 @@ export type HealthMetric = (typeof HEALTH_METRICS)[number];
  * these: cycle data has its own page and is never part of the chat, so the model can neither log,
  * read nor delete it (enforced by tests on the tool schemas).
  */
-export const STANDARD_METRICS = ["blood_pressure", "blood_sugar", "weight", "heart", "spo2", "respiration", "sleep", "activity", "sport"] as const;
+export const STANDARD_METRICS = ["blood_pressure", "blood_sugar", "weight", "heart", "spo2", "respiration", "sleep", "activity", "sport", "burnout"] as const;
 export type StandardMetric = (typeof STANDARD_METRICS)[number];
 
-/** Metrics that can be logged today (phases S1 to S3); burnout is still planned. */
+/** Every metric the module can track today. */
 export const ENABLED_METRICS = [...STANDARD_METRICS, "cycle"] as const;
 export type EnabledMetric = (typeof ENABLED_METRICS)[number];
 
@@ -39,7 +39,10 @@ export function isEnabledMetric(m: string): m is EnabledMetric {
 }
 
 /** Planned metrics, shown as "coming soon" on the health page. */
-export const COMING_METRICS: { metric: HealthMetric; label: string }[] = [{ metric: "burnout", label: "Tükenmişlik" }];
+export const COMING_METRICS: { metric: HealthMetric; label: string }[] = [];
+
+/** Pro only: the self-assessment and the load indicator built on it. */
+export const PRO_METRICS: readonly EnabledMetric[] = ["burnout"];
 
 export const GLUCOSE_CONTEXTS = ["fasting", "post_meal", "random", "bedtime"] as const;
 export type GlucoseContext = (typeof GLUCOSE_CONTEXTS)[number];
@@ -81,6 +84,26 @@ export const CYCLE_SYMPTOM_LABEL: Record<CycleSymptom, string> = {
   acne: "Akne",
 };
 
+/** The five weekly burnout questions. `good`: a high answer means less load. */
+export const BURNOUT_QUESTIONS = [
+  { key: "energy", label: "Bu hafta enerjim", low: "Çok düşük", high: "Çok yüksek", good: true },
+  { key: "motivation", label: "Motivasyonum", low: "Çok düşük", high: "Çok yüksek", good: true },
+  { key: "fatigue", label: "Zihinsel yorgunluğum", low: "Hiç", high: "Çok fazla", good: false },
+  { key: "detachment", label: "İşten uzaklaşma, bıkkınlık hissim", low: "Hiç", high: "Çok fazla", good: false },
+  { key: "rest", label: "Uykum dinlendirici", low: "Hiç", high: "Çok", good: true },
+] as const;
+
+/** 0 (no load) to 100, from the five answers (1 to 5 each). Own scale, not a clinical instrument. */
+export function burnoutScore(a: Record<string, unknown>): number | null {
+  let total = 0;
+  for (const q of BURNOUT_QUESTIONS) {
+    const v = a[q.key];
+    if (typeof v !== "number" || v < 1 || v > 5) return null;
+    total += q.good ? 5 - v : v - 1;
+  }
+  return Math.round((total / (BURNOUT_QUESTIONS.length * 4)) * 100);
+}
+
 export const SLEEP_QUALITY_LABEL: Record<number, string> = { 1: "Çok kötü", 2: "Kötü", 3: "Orta", 4: "İyi", 5: "Çok iyi" };
 
 /** One input in the entry form. */
@@ -91,6 +114,8 @@ export interface FieldDef {
   type: "number" | "select" | "time" | "date" | "multi";
   /** Derived from the other fields (see MetricDef.derive): validated and stored, not asked in the form. */
   hidden?: boolean;
+  /** A select whose option values are numbers ("4" in the form, 4 when stored). */
+  numeric?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -236,6 +261,7 @@ const ENABLED_DEFS: Record<EnabledMetric, MetricDef> = {
         key: "quality",
         label: "Uyku kalitesi",
         type: "select",
+        numeric: true,
         optional: true,
         options: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} · ${SLEEP_QUALITY_LABEL[n]}` })),
       },
@@ -322,6 +348,37 @@ const ENABLED_DEFS: Record<EnabledMetric, MetricDef> = {
     series: [],
     reference: "Yetişkinlerde döngü genelde 21–35 gün, adet 2–7 gün sürer. Tahminler yaklaşıktır; doğurganlık ya da korunma amacıyla kullanılmamalıdır.",
   },
+  burnout: {
+    label: "Tükenmişlik",
+    unit: "puan",
+    schema: z.strictObject({
+      energy: int(1, 5),
+      motivation: int(1, 5),
+      fatigue: int(1, 5),
+      detachment: int(1, 5),
+      rest: int(1, 5),
+      score: int(0, 100),
+    }),
+    fields: [
+      ...BURNOUT_QUESTIONS.map((q) => ({
+        key: q.key,
+        label: q.label,
+        type: "select" as const,
+        numeric: true,
+        options: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 1 ? `1 · ${q.low}` : n === 5 ? `5 · ${q.high}` : String(n) })),
+      })),
+      { key: "score", label: "Yük puanı", type: "number" as const, min: 0, max: 100, step: 1, hidden: true },
+    ],
+    series: [{ key: "score", label: "Yük puanı", decimals: 0 }],
+    reference:
+      "Yük puanı, bu hafta verdiğin beş yanıttan hesaplanır (0 = yük yok, 100 = çok yüksek). Kendi ölçeğimizdir; Maslach gibi klinik bir ölçek ya da tanı değildir.",
+    derive: (raw) => {
+      // The form sends strings ("4"); the chat sends numbers.
+      const nums = Object.fromEntries(BURNOUT_QUESTIONS.map((q) => [q.key, Number(raw[q.key])]));
+      const score = burnoutScore(nums);
+      return score === null ? raw : { ...raw, ...nums, score };
+    },
+  },
 };
 
 export function metricDef(metric: EnabledMetric): MetricDef {
@@ -330,6 +387,20 @@ export function metricDef(metric: EnabledMetric): MetricDef {
 
 export function metricLabel(metric: string): string {
   return isEnabledMetric(metric) ? ENABLED_DEFS[metric].label : (COMING_METRICS.find((m) => m.metric === metric)?.label ?? metric);
+}
+
+/**
+ * Turns the strings a form sends into the types the schema expects: number inputs and numeric
+ * selects become numbers (a comma is accepted as the decimal mark), empty values are dropped.
+ */
+export function coerceFormValues(metric: EnabledMetric, raw: Record<string, string | number>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of ENABLED_DEFS[metric].fields) {
+    const v = raw[f.key];
+    if (v === undefined || v === "") continue;
+    out[f.key] = f.type === "number" || (f.type === "select" && f.numeric) ? Number(String(v).replace(",", ".")) : v;
+  }
+  return out;
 }
 
 export type ParsedValues = { ok: true; data: Record<string, unknown> } | { ok: false; message: string };
@@ -390,6 +461,8 @@ export function formatHeadline(metric: EnabledMetric, data: Record<string, unkno
       return `${typeof data.minutes === "number" ? formatDuration(data.minutes) : "?"} (${String(data.bed)}–${String(data.wake)})`;
     case "activity":
       return `${n("active_min")} dk hareket${typeof data.steps === "number" ? ` · ${n("steps")} adım` : ""}`;
+    case "burnout":
+      return `Yük puanı ${n("score")}/100`;
     case "cycle": {
       const day = (d: unknown) =>
         typeof d === "string" ? new Intl.DateTimeFormat("tr-TR", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${d}T00:00:00Z`)) : "?";

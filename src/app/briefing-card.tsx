@@ -1,5 +1,6 @@
 import { formatMoney } from "@/lib/bills/format";
 import { getOrCreateBriefing } from "@/lib/briefing/generate";
+import { briefingHealthLine } from "@/lib/health/briefing";
 import { createClient } from "@/lib/supabase/server";
 import { dayStart, formatTime, todayLocal } from "@/lib/time";
 import { Card } from "./card";
@@ -83,7 +84,7 @@ export async function BriefingCard() {
     console.error("briefing failed", err);
     result = { ok: false as const, message: "Özet şu an hazırlanamadı. Biraz sonra tekrar dene." };
   }
-  const taskCounts = await todaysTaskCounts();
+  const [taskCounts, healthLine] = await Promise.all([todaysTaskCounts(), briefingHealthLine(userId)]);
 
   if (!result.ok) {
     return (
@@ -155,6 +156,8 @@ export async function BriefingCard() {
           💡 {ai.suggestion}
         </p>
       )}
+
+      {healthLine && <p className="mt-3 text-xs text-[var(--muted)]">Sağlık: {healthLine}</p>}
 
       {(freeSlots.length > 0 || bills.length > 0) && (
         <div className="mt-3 space-y-1 text-xs text-[var(--muted)]">

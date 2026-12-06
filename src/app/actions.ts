@@ -155,6 +155,7 @@ const Prefs = z.object({
   approvals: z.boolean(),
   bills: z.boolean(),
   task_reminders: z.boolean(),
+  health_reminders: z.boolean(),
   quiet_start: TIME,
   quiet_end: TIME,
 });

@@ -3,7 +3,9 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { todayLocal } from "@/lib/time";
 import { newRecords, type SportRecord } from "./lifestyle";
 import type { HealthEntryLike } from "./summary";
-import { localToIso, metricDef, parseValues, type EnabledMetric } from "./metrics";
+import { formatDuration, localToIso, metricDef, parseValues, STANDARD_METRICS, type EnabledMetric, type StandardMetric } from "./metrics";
+import { MAX_REMINDERS, type Reminder } from "./reminders";
+import { TIME_REGEX } from "@/lib/time";
 import { HEALTH_CONSENT_VERSION, isConsentCurrent } from "./consent";
 import { assess, type Assessment } from "./ranges";
 import { formatHeadline } from "./metrics";
@@ -44,7 +46,7 @@ export async function revokeHealthConsent(userId: string): Promise<void> {
   const db = createAdminClient();
   // Data first: if the consent row went first and a later delete failed,
   // rows would be left behind without consent.
-  for (const table of ["health_entries", "health_profile", "health_consents"]) {
+  for (const table of ["health_entries", "health_reminders", "health_profile", "health_consents"]) {
     const { error } = await db.from(table).delete().eq("user_id", userId);
     if (error) throw error;
   }
@@ -207,4 +209,67 @@ export async function deleteHealthEntry(userId: string, entryId: string): Promis
     .select("id");
   if (error) throw error;
   return (data?.length ?? 0) > 0;
+}
+
+// ---- measurement reminders (Pro) ------------------------------------------------
+
+export async function listReminders(userId: string): Promise<Reminder[]> {
+  const { data, error } = await createAdminClient()
+    .from("health_reminders")
+    .select("id, metric, remind_time")
+    .eq("user_id", userId)
+    .order("remind_time", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as Reminder[];
+}
+
+export async function addReminder(userId: string, metric: string, time: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  // The menstrual cycle is not in STANDARD_METRICS, so it can never get a reminder.
+  if (!(STANDARD_METRICS as readonly string[]).includes(metric)) return { ok: false, message: "Bu başlık için hatırlatma kurulamaz." };
+  if (!TIME_REGEX.test(time)) return { ok: false, message: "Saat geçersiz." };
+  if ((await listReminders(userId)).length >= MAX_REMINDERS) return { ok: false, message: `En fazla ${MAX_REMINDERS} hatırlatma kurabilirsin.` };
+  const { error } = await createAdminClient().from("health_reminders").insert({ user_id: userId, metric, remind_time: time });
+  if (error?.code === "23505") return { ok: false, message: "Bu hatırlatma zaten var." };
+  if (error) throw error;
+  return { ok: true };
+}
+
+// ---- weekly digest and the morning line -----------------------------------------
+
+/**
+ * The last 7 days of every metric except the cycle (never read here) and the burnout answers
+ * (not for the digest), in one query.
+ */
+export async function loadWeekEntries(userId: string, now = Date.now()): Promise<Partial<Record<StandardMetric, StoredEntry[]>>> {
+  const { data, error } = await createAdminClient()
+    .from("health_entries")
+    .select("id, metric, recorded_at, data, note, source")
+    .eq("user_id", userId)
+    .neq("metric", "cycle")
+    .neq("metric", "burnout")
+    .gte("recorded_at", new Date(now - 7 * 86_400_000).toISOString())
+    .order("recorded_at", { ascending: false })
+    .limit(500);
+  if (error) throw error;
+  const out: Partial<Record<StandardMetric, StoredEntry[]>> = {};
+  for (const row of (data ?? []) as (StoredEntry & { metric: StandardMetric })[]) (out[row.metric] ??= []).push(row);
+  return out;
+}
+
+/**
+ * One line for the morning card: last night's sleep and the 7-day blood pressure average. Built
+ * here from stored numbers, never by the model, so none of it is sent to the AI provider.
+ */
+export async function healthBriefingLine(userId: string, now = Date.now()): Promise<string | null> {
+  const [sleep, bp] = await Promise.all([listHealthEntries(userId, "sleep", 2, 5), listHealthEntries(userId, "blood_pressure", 7, 30)]);
+  const parts: string[] = [];
+  const night = sleep.find((e) => now - Date.parse(e.recorded_at) < 36 * 3_600_000 && typeof e.data.minutes === "number");
+  if (night) parts.push(`Dün gece ${formatDuration(night.data.minutes as number)} uyudun`);
+  const sys = bp.map((e) => e.data.systolic).filter((v): v is number => typeof v === "number");
+  const dia = bp.map((e) => e.data.diastolic).filter((v): v is number => typeof v === "number");
+  if (sys.length >= 2 && dia.length >= 2) {
+    const mean = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
+    parts.push(`tansiyon ortalaman ${mean(sys)}/${mean(dia)} (7 gün)`);
+  }
+  return parts.length ? parts.join(" · ") : null;
 }

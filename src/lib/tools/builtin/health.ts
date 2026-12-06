@@ -1,10 +1,12 @@
 import "server-only";
 import { z } from "zod";
+import { loadBurnoutOverview } from "@/lib/health/burnout-data";
 import {
   formatHeadline,
   LIFESTYLE_METRICS,
   metricDef,
   metricLabel,
+  PRO_METRICS,
   SPORT_TYPES,
   STANDARD_METRICS,
   VITAL_METRICS,
@@ -32,6 +34,9 @@ import { defineTool } from "../registry";
 // The menstrual cycle is deliberately not here: its data never goes through the chat (no tool can
 // log, list, summarise or delete it). health.test.ts checks every tool schema for this.
 const METRIC = z.enum(STANDARD_METRICS).describe("Which health metric");
+
+/** What a Free user gets for the Pro-only burnout features (the Gmail text of PRO_ONLY_REASON would not fit). */
+const PRO_REQUIRED = { pro_required: true, message: "Tükenmişlik göstergesi Pro planda. Ayrıntılar Planım sayfasında." } as const;
 
 interface EntryFields {
   date?: string;
@@ -200,6 +205,7 @@ export const listHealthEntriesTool = defineTool({
   }),
   summarize: (i) => `Sağlık kayıtları okundu (${metricLabel(i.metric)})`,
   async execute(ctx, i) {
+    if ((PRO_METRICS as readonly string[]).includes(i.metric) && ctx.plan !== "pro") return PRO_REQUIRED;
     if (!(await hasHealthConsent(ctx.userId))) return CONSENT_REQUIRED;
     const rows = (await listHealthEntries(ctx.userId, i.metric, i.days)).slice(0, 60);
     return {
@@ -229,6 +235,7 @@ export const getHealthSummary = defineTool({
   input: z.strictObject({ metric: METRIC }),
   summarize: (i) => `Sağlık özeti okundu (${metricLabel(i.metric)})`,
   async execute(ctx, i) {
+    if ((PRO_METRICS as readonly string[]).includes(i.metric) && ctx.plan !== "pro") return PRO_REQUIRED;
     if (!(await hasHealthConsent(ctx.userId))) return CONSENT_REQUIRED;
     const [entries, profile] = await Promise.all([
       listHealthEntries(ctx.userId, i.metric, 60),
@@ -244,6 +251,30 @@ export const getHealthSummary = defineTool({
       reference: metricDef(i.metric).reference,
       disclaimer: "Bilgi amaçlıdır, tıbbi teşhis değildir.",
     };
+  },
+});
+
+export const getBurnoutOverview = defineTool({
+  name: "get_burnout_overview",
+  label: "Tükenmişlik özetini okuma",
+  description:
+    "Work-load picture (Pro only): the user's latest weekly self-assessment, their sleep over the last week and how " +
+    "heavy their calendar was (hours of meetings, evening and weekend events; titles are never read). Use it when " +
+    "the user asks how their workload or stress is, whether they are overworked or close to burnout, or for advice on " +
+    "resting. The result lists plain factors with advice and says what data is missing (e.g. no self-assessment this " +
+    "fortnight: tell them they can fill the weekly questions on the Sağlık page, Tükenmişlik card). Present the " +
+    "factors in your own warm words and quote the numbers as returned. This is a load indicator, never a diagnosis: " +
+    "never say the user has or has not got burnout or depression. When the level is 'consult', suggest gently that " +
+    "they talk to a doctor or a mental health professional, and mention 112 for an emergency.",
+  kind: "read",
+  redactAuditInput: true,
+  input: z.strictObject({}),
+  summarize: () => "Tükenmişlik özeti okundu",
+  async execute(ctx) {
+    if (ctx.plan !== "pro") return PRO_REQUIRED;
+    if (!(await hasHealthConsent(ctx.userId))) return CONSENT_REQUIRED;
+    const report = await loadBurnoutOverview(ctx.userId);
+    return { ...report, disclaimer: "Bilgi amaçlıdır, tıbbi teşhis değildir." };
   },
 });
 

@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { CYCLE_SYMPTOMS, FLOW_LEVELS, metricDef, STANDARD_METRICS } from "@/lib/health/metrics";
+import { coerceFormValues, CYCLE_SYMPTOMS, FLOW_LEVELS, PRO_METRICS, STANDARD_METRICS } from "@/lib/health/metrics";
+import { getPlan } from "@/lib/plans/usage";
 import {
   addHealthEntry,
+  addReminder,
   endCycleEntry,
   grantHealthConsent,
   hasHealthConsent,
@@ -56,14 +58,12 @@ export async function addHealthEntryAction(input: unknown) {
   if (!parsed.success) return { ok: false as const, message: "Ölçüm bilgileri geçersiz." };
   const userId = await currentUserId();
   if (!(await hasHealthConsent(userId))) return { ok: false as const, message: "Önce sağlık verileri için onay vermelisin." };
+  if ((PRO_METRICS as readonly string[]).includes(parsed.data.metric) && (await getPlan(userId)) !== "pro") {
+    return { ok: false as const, message: "Tükenmişlik göstergesi Pro planda." };
+  }
 
   // The form sends strings; numeric fields become numbers, empty ones are dropped.
-  const values: Record<string, unknown> = {};
-  for (const f of metricDef(parsed.data.metric).fields) {
-    const raw = parsed.data.values[f.key];
-    if (raw === undefined || raw === "") continue;
-    values[f.key] = f.type === "number" ? Number(String(raw).replace(",", ".")) : raw;
-  }
+  const values = coerceFormValues(parsed.data.metric, parsed.data.values);
 
   const result = await addHealthEntry(userId, {
     metric: parsed.data.metric,
@@ -105,6 +105,30 @@ export async function endPeriodAction(entryId: string) {
   const result = await endCycleEntry(userId, entryId, todayLocal());
   if (result.ok) refresh();
   return result;
+}
+
+const NewReminder = z.object({ metric: z.enum(STANDARD_METRICS), time: z.string().regex(TIME_REGEX) });
+
+/** Pro: "remind me to log <metric> at <time>". The cycle is not in STANDARD_METRICS, so it cannot be chosen. */
+export async function addReminderAction(input: unknown) {
+  const parsed = NewReminder.safeParse(input);
+  if (!parsed.success) return { ok: false as const, message: "Hatırlatma bilgileri geçersiz." };
+  const userId = await currentUserId();
+  if ((await getPlan(userId)) !== "pro") return { ok: false as const, message: "Hatırlatmalar Pro planda." };
+  if (!(await hasHealthConsent(userId))) return { ok: false as const, message: "Önce sağlık verileri için onay vermelisin." };
+  const result = await addReminder(userId, parsed.data.metric, parsed.data.time);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function removeReminderAction(id: string) {
+  if (!z.uuid().safeParse(id).success) return { ok: false as const };
+  await currentUserId();
+  const supabase = await createClient();
+  // RLS limits the delete to the signed-in user's own reminder.
+  const { error } = await supabase.from("health_reminders").delete().eq("id", id);
+  refresh();
+  return { ok: !error };
 }
 
 export async function deleteHealthEntryAction(entryId: string) {

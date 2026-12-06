@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createAdminClient: () => ({}), createClient: async () => ({}) }));
+const burnoutData = vi.hoisted(() => ({ loadBurnoutOverview: vi.fn() }));
+vi.mock("@/lib/health/burnout-data", () => burnoutData);
 const store = vi.hoisted(() => ({
   hasHealthConsent: vi.fn(),
   addHealthEntry: vi.fn(),
@@ -12,7 +14,7 @@ const store = vi.hoisted(() => ({
   CONSENT_REQUIRED: { consent_required: true, message: "rıza gerekli", url: "/saglik" },
 }));
 vi.mock("@/lib/health/store", () => store);
-import { deleteHealthEntryTool, getHealthSummary, listHealthEntriesTool, logHealthEntry, logLifestyleEntry } from "./health";
+import { deleteHealthEntryTool, getBurnoutOverview, getHealthSummary, listHealthEntriesTool, logHealthEntry, logLifestyleEntry } from "./health";
 
 const ctx = { userId: "u1", agent: "core" };
 const saved = { id: "e1", recorded_at: "2026-12-06T07:00:00.000Z", headline: "130/85 mmHg", assessment: { level: "watch", label: "Yüksek-normal" } };
@@ -24,6 +26,8 @@ beforeEach(() => {
   store.getHealthProfile.mockResolvedValue({ height_cm: null, goal_weight_kg: null });
   store.listHealthEntries.mockResolvedValue([]);
   store.newSportRecords.mockResolvedValue([]);
+  burnoutData.loadBurnoutOverview.mockReset();
+  burnoutData.loadBurnoutOverview.mockResolvedValue({ level: "info", selfScore: 50, factors: [], missing: [], calendar: null, sleepAvgHours: 7 });
 });
 
 describe("health tools", () => {
@@ -120,3 +124,42 @@ describe("health tools", () => {
     expect(logHealthEntry.autoByDefault).toBe(true);
   });
 });
+
+describe("burnout (Pro)", () => {
+  const pro = { ...ctx, plan: "pro" as const };
+  const free = { ...ctx, plan: "free" as const };
+
+  it("get_burnout_overview needs Pro and consent, and never reads anything otherwise", async () => {
+    expect(await getBurnoutOverview.execute(free, {})).toMatchObject({ pro_required: true });
+    expect(await getBurnoutOverview.execute({ ...ctx }, {})).toMatchObject({ pro_required: true }); // no plan = not Pro
+    store.hasHealthConsent.mockResolvedValue(false);
+    expect(await getBurnoutOverview.execute(pro, {})).toMatchObject({ consent_required: true });
+    expect(burnoutData.loadBurnoutOverview).not.toHaveBeenCalled();
+  });
+
+  it("returns the load picture with a disclaimer for Pro users", async () => {
+    const out = await getBurnoutOverview.execute(pro, {});
+    expect(burnoutData.loadBurnoutOverview).toHaveBeenCalledWith("u1");
+    expect(out).toMatchObject({ level: "info", selfScore: 50, disclaimer: "Bilgi amaçlıdır, tıbbi teşhis değildir." });
+  });
+
+  it("hides the burnout entries from Free users in the list and summary tools", async () => {
+    expect(await listHealthEntriesTool.execute(free, { metric: "burnout", days: 30 })).toMatchObject({ pro_required: true });
+    expect(await getHealthSummary.execute(free, { metric: "burnout" })).toMatchObject({ pro_required: true });
+    expect(store.listHealthEntries).not.toHaveBeenCalled();
+    // Other metrics are not Pro-only.
+    await listHealthEntriesTool.execute(free, { metric: "heart", days: 30 });
+    expect(store.listHealthEntries).toHaveBeenCalled();
+  });
+
+  it("burnout answers cannot be logged through the chat", () => {
+    expect(logHealthEntry.input.safeParse({ metric: "burnout" }).success).toBe(false);
+    expect(logLifestyleEntry.input.safeParse({ metric: "burnout" }).success).toBe(false);
+  });
+
+  it("is a read tool with a redacted audit input", () => {
+    expect(getBurnoutOverview).toMatchObject({ kind: "read", redactAuditInput: true });
+    expect(getBurnoutOverview.summarize({})).toBe("Tükenmişlik özeti okundu");
+  });
+});
+

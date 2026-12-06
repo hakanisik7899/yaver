@@ -1,6 +1,6 @@
 # Sağlık Verileri modülü: gereksinimler ve yapılandırma planı
 
-Durum: **S1, S2 ve S3 tamamlandı** (aşağıdaki uygulama notları). S4–S5 sırada. Her aşama ayrıca onaylanarak yapılır.
+Durum: **S1, S2, S3 ve S4 tamamlandı** (aşağıdaki uygulama notları). S5 sırada. Her aşama ayrıca onaylanarak yapılır.
 
 ## Bağlam
 Yâver kişisel asistan olarak 11 sağlık başlığını takip edecek: Kalp Sağlığı, Spor Rekoru, Uyku Takibi, Kan Oksijen Doygunluğu, Kilo Yönetimi, Tansiyon, Kan Şekeri, Tükenmişlik, Solunum Hızı, Etkili Aktivite, Adet Döngüsü. Kararlar:
@@ -117,6 +117,16 @@ Eşikler `src/lib/health/ranges.ts` içinde tek yerde tutulur ve test edilir. Ka
 - **Kurallar:** 15–60 gün dışındaki aralıklar eksik kayıt sayılıp ortalamadan çıkar; aralık yorumları genel bilgi (döngü 21–35 gün, adet en fazla 7 gün, 90 günü aşan ara). Aynı döneme 2 günden yakın ikinci kayıt reddedilir; adet en fazla 14 gün sürebilir.
 - **Spor türü `cycle` = bisiklet.** Adet metriğinin anahtarı da `cycle` olduğu için isimler çakışıyor; kayıtlı veriyi bozmamak için spor türü yeniden adlandırılmadı. Testler metrik listesine bakar, kelimeye değil.
 - **S4 için kural:** Adet verisi bildirimlere, sabah özetine ve haftalık özete asla girmez.
+
+## S4 uygulama notları
+- **Migration 0016 elle uygulanmalı:** `health_reminders` tablosu (metrik kısıtında adet yok) ve `notification_prefs.health_reminders` (varsayılan açık).
+- **Model kullanılmadı (karar):** Haftalık özet ve ana ekrandaki "Sağlık:" satırı sunucuda sabit metinle üretilir; sağlık verisi bunlar için yapay zekâ sağlayıcısına gitmez. Plandaki "ek Claude çağrısı" seçeneği bu yüzden uygulanmadı.
+- **Bildirim gizliliği:** Haftalık bildirim gövdesi yalnızca uyku ortalaması, hareket dakikası, antrenman sayısı ve "N ölçüm kaydı" içerir; tansiyon, şeker, kilo, nabız gibi değerler yer almaz (kilit ekranı). Ayrıntı uygulamada.
+- **Tükenmişlik:** Tamamı Pro. Haftalık 5 yanıtlık öz değerlendirme (enerji, motivasyon, zihinsel yorgunluk, bıkkınlık, uykunun dinlendiriciliği) 0–100 yük puanına çevrilir; klinik ölçek (MBI vb.) kullanılmaz. Yük göstergesi tek bir opak sayı yerine etkenleri listeler: kısa uyku (<6,5 sa), düzensiz yatış (±60 dk üstü), 25 saati aşan toplantı, 3+ akşam etkinliği, 2+ hafta sonu etkinliği. Taze (14 gün) bir öz değerlendirme yoksa seviye etkenlerden çıkar. Takvimden yalnızca saat ve sayı okunur; Güven Merkezi'nde `list_calendar_events` kapatıldıysa takvim kullanılmaz.
+- **Hatırlatmalar:** Kullanıcının seçtiği ölçüm ve saat (en fazla 8); saatten sonra bir saat içinde gönderilir; o gün o ölçüm zaten kaydedildiyse atlanır; sessiz saatler geçerlidir. Adet için kurulamaz (tabloda ve kodda engelli).
+- **Sohbet:** `get_burnout_overview` (okuma, yalnız Pro). Tükenmişlik girişi sohbetten yapılmaz (form); `list_health_entries` ve `get_health_summary` Free kullanıcıya tükenmişlik verisi döndürmez.
+- **Rıza sürümü 4:** Yeni veri türleri (öz değerlendirme, hatırlatma saatleri, takvim yükü) sayıldığı için herkesten yeniden onay istenir.
+- **S2'de bulunan hata düzeltildi:** Web formundan uyku kalitesi seçildiğinde değer metin olarak gidiyor ve doğrulamada reddediliyordu. Dönüşüm saf bir fonksiyona (`coerceFormValues`) taşındı ve testlendi.
 
 ## 10. Öneriler
 - **Önce S1.** Tansiyon, kan şekeri ve kilo en sık takip edilen başlıklar; sohbetten kayıt Yâver'in en güçlü yanı.

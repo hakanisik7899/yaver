@@ -3,12 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { bmi } from "@/lib/health/ranges";
-import { ENABLED_METRICS, formatHeadline, isEnabledMetric, metricDef, type EnabledMetric } from "@/lib/health/metrics";
+import { ENABLED_METRICS, formatHeadline, isEnabledMetric, metricDef, PRO_METRICS, type EnabledMetric } from "@/lib/health/metrics";
+import { getPlan } from "@/lib/plans/usage";
 import { getHealthProfile, hasHealthConsent, listHealthEntries } from "@/lib/health/store";
 import { summarize } from "@/lib/health/summary";
 import { createClient } from "@/lib/supabase/server";
 import { nowMs, USER_TZ } from "@/lib/time";
 import { AppShell } from "../../app-shell";
+import { BurnoutSection } from "../burnout-section";
 import { CycleDetail } from "../cycle-detail";
 import { DeleteEntryButton } from "../delete-entry-button";
 import { EntryForm } from "../entry-form";
@@ -46,6 +48,25 @@ async function MetricDetail({ params }: { params: PageProps<"/saglik/[metric]">[
   if (!(await hasHealthConsent(userId))) redirect("/saglik");
   // The cycle has its own page: it is never read by the chat, so it shares nothing with the generic flow.
   if (metric === "cycle") return <CycleDetail userId={userId} />;
+  // Pro-only metrics (the burnout self-assessment and load indicator).
+  if ((PRO_METRICS as readonly string[]).includes(metric) && (await getPlan(userId)) !== "pro") {
+    return (
+      <>
+        <Link href="/saglik" className="text-xs text-[var(--accent-2)] hover:underline">
+          ← Sağlık Verileri
+        </Link>
+        <section className="glass rise space-y-2 rounded-3xl p-5">
+          <h1 className="font-display text-2xl font-semibold">{def.label}</h1>
+          <p className="text-sm text-[var(--muted)]">
+            Haftalık öz değerlendirme; uyku ve takvim yükünle birlikte bir yük göstergesi çıkarır. Pro planda.{" "}
+            <Link href="/plan" className="text-[var(--accent-2)] hover:underline">
+              Planım →
+            </Link>
+          </p>
+        </section>
+      </>
+    );
+  }
   await connection(); // everything below depends on the current time
 
   const now = nowMs();
@@ -133,6 +154,11 @@ async function MetricDetail({ params }: { params: PageProps<"/saglik/[metric]">[
         )}
       </section>
 
+      {metric === "burnout" && (
+        <Suspense fallback={null}>
+          <BurnoutSection userId={userId} />
+        </Suspense>
+      )}
       <Extras metric={metric} s={s} />
 
       {points.length > 0 && (

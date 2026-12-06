@@ -1,4 +1,4 @@
-export type NotificationKind = "briefing" | "meetings" | "overdue_tasks" | "approvals" | "bills" | "task_reminders";
+export type NotificationKind = "briefing" | "meetings" | "overdue_tasks" | "approvals" | "bills" | "task_reminders" | "health_reminders";
 
 export interface NotificationPrefs {
   briefing: boolean;
@@ -7,6 +7,8 @@ export interface NotificationPrefs {
   approvals: boolean;
   bills: boolean;
   task_reminders: boolean;
+  /** Measurement reminders and the weekly health summary. */
+  health_reminders: boolean;
   quiet_start: string; // "HH:MM" local time
   quiet_end: string;
 }
@@ -18,6 +20,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   approvals: true,
   bills: true,
   task_reminders: true,
+  health_reminders: true,
   quiet_start: "22:00",
   quiet_end: "07:00",
 };

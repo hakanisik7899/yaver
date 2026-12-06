@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENABLED_METRICS, STANDARD_METRICS, formatDuration, formatHeadline, isEnabledMetric, localToIso, metricLabel, parseValues } from "./metrics";
+import { ENABLED_METRICS, STANDARD_METRICS, burnoutScore, coerceFormValues, formatDuration, formatHeadline, isEnabledMetric, localToIso, metricLabel, parseValues } from "./metrics";
 
 describe("parseValues", () => {
   it("accepts a blood pressure reading and drops fields it does not use", () => {
@@ -52,14 +52,15 @@ describe("formatHeadline", () => {
 
 describe("metrics", () => {
   it("knows which metrics are enabled and their labels", () => {
-    expect(ENABLED_METRICS).toHaveLength(10);
-    expect(STANDARD_METRICS).toHaveLength(9);
+    expect(ENABLED_METRICS).toHaveLength(11);
+    expect(STANDARD_METRICS).toHaveLength(10);
     expect(STANDARD_METRICS).not.toContain("cycle");
     expect(ENABLED_METRICS).toContain("cycle");
     expect(isEnabledMetric("heart")).toBe(true);
     expect(isEnabledMetric("sleep")).toBe(true);
     expect(isEnabledMetric("cycle")).toBe(true);
-    expect(isEnabledMetric("burnout")).toBe(false);
+    expect(isEnabledMetric("burnout")).toBe(true);
+    expect(isEnabledMetric("nope")).toBe(false);
     expect(metricLabel("blood_pressure")).toBe("Tansiyon");
     expect(metricLabel("sleep")).toBe("Uyku Takibi");
     expect(metricLabel("burnout")).toBe("Tükenmişlik");
@@ -137,5 +138,41 @@ describe("formatDuration", () => {
     expect(formatDuration(450)).toBe("7 sa 30 dk");
     expect(formatDuration(60)).toBe("1 sa");
     expect(formatDuration(45)).toBe("45 dk");
+  });
+});
+
+describe("coerceFormValues (what the web form sends)", () => {
+  it("turns number inputs and numeric selects into numbers, drops empty values", () => {
+    expect(coerceFormValues("sleep", { bed: "23:30", wake: "07:00", quality: "4", awakenings: "" })).toEqual({ bed: "23:30", wake: "07:00", quality: 4 });
+    expect(coerceFormValues("weight", { kg: "74,5", body_fat_pct: "" })).toEqual({ kg: 74.5 });
+    expect(coerceFormValues("blood_sugar", { mgdl: "98", context: "fasting" })).toEqual({ mgdl: 98, context: "fasting" });
+  });
+  it("what the form sends passes validation end to end (regression: a sleep quality from the form was rejected)", () => {
+    const sleep = parseValues("sleep", coerceFormValues("sleep", { bed: "23:30", wake: "07:00", quality: "4", awakenings: "2" }));
+    expect(sleep).toEqual({ ok: true, data: { bed: "23:30", wake: "07:00", minutes: 450, quality: 4, awakenings: 2 } });
+    const bp = parseValues("blood_pressure", coerceFormValues("blood_pressure", { systolic: "120", diastolic: "80", pulse: "", arm: "" }));
+    expect(bp).toEqual({ ok: true, data: { systolic: 120, diastolic: 80 } });
+    const sport = parseValues("sport", coerceFormValues("sport", { type: "run", minutes: "30", km: "5,2", kcal: "" }));
+    expect(sport).toEqual({ ok: true, data: { type: "run", minutes: 30, km: 5.2 } });
+  });
+});
+
+describe("burnout", () => {
+  const answers = (v: number[]) => ({ energy: v[0], motivation: v[1], fatigue: v[2], detachment: v[3], rest: v[4] });
+  it("scores from 0 (no load) to 100", () => {
+    expect(burnoutScore(answers([5, 5, 1, 1, 5]))).toBe(0); // great energy, no fatigue
+    expect(burnoutScore(answers([1, 1, 5, 5, 1]))).toBe(100);
+    expect(burnoutScore(answers([3, 3, 3, 3, 3]))).toBe(50);
+  });
+  it("needs all five answers between 1 and 5", () => {
+    expect(burnoutScore({ energy: 3 })).toBeNull();
+    expect(burnoutScore(answers([3, 3, 3, 3, 6]))).toBeNull();
+  });
+  it("accepts the form's string answers and stores the computed score", () => {
+    const r = parseValues("burnout", coerceFormValues("burnout", { energy: "2", motivation: "2", fatigue: "4", detachment: "4", rest: "2" }));
+    expect(r).toEqual({ ok: true, data: { energy: 2, motivation: 2, fatigue: 4, detachment: 4, rest: 2, score: 75 } });
+    expect(parseValues("burnout", { energy: 2, motivation: 2, fatigue: 4, detachment: 4, rest: 2, score: 5 })).toMatchObject({ ok: true, data: { score: 75 } }); // ignores a made-up score
+    expect(parseValues("burnout", { energy: 2, motivation: 2 }).ok).toBe(false);
+    expect(formatHeadline("burnout", { score: 75 })).toBe("Yük puanı 75/100");
   });
 });

@@ -33,6 +33,7 @@ const TOOL_PERSONA: Record<string, PersonaId> = {
   log_lifestyle_entry: "wellness",
   list_health_entries: "wellness",
   get_health_summary: "wellness",
+  get_burnout_overview: "wellness",
   delete_health_entry: "wellness",
 };
 

@@ -24,7 +24,7 @@ vi.mock("@/lib/supabase/server", () => ({ createAdminClient: () => db.chain, cre
 import { addDays, todayLocal } from "@/lib/time";
 import { HEALTH_CONSENT_VERSION } from "./consent";
 import { localToIso } from "./metrics";
-import { addHealthEntry, deleteHealthEntry, endCycleEntry, hasHealthConsent } from "./store";
+import { addHealthEntry, addReminder, deleteHealthEntry, endCycleEntry, hasHealthConsent, loadWeekEntries, revokeHealthConsent } from "./store";
 
 const today = todayLocal();
 const day = (n: number) => addDays(today, n);
@@ -111,3 +111,50 @@ describe("endCycleEntry", () => {
     expect(called("update")).toHaveLength(0);
   });
 });
+
+describe("reminders", () => {
+  it("can never be set for the menstrual cycle or an unknown metric, and writes nothing", async () => {
+    expect(await addReminder("u1", "cycle", "08:00")).toEqual({ ok: false, message: "Bu başlık için hatırlatma kurulamaz." });
+    expect(await addReminder("u1", "mood", "08:00")).toMatchObject({ ok: false });
+    expect(called("insert")).toHaveLength(0);
+    expect(called("from")).toHaveLength(0);
+  });
+  it("needs a valid time", async () => {
+    expect(await addReminder("u1", "weight", "25:00")).toEqual({ ok: false, message: "Saat geçersiz." });
+  });
+  it("is capped per user and rejects a duplicate", async () => {
+    queue({ data: Array.from({ length: 8 }, (_, i) => ({ id: String(i), metric: "weight", remind_time: "08:00" })) });
+    expect(await addReminder("u1", "weight", "09:00")).toEqual({ ok: false, message: "En fazla 8 hatırlatma kurabilirsin." });
+    queue({ data: [] }, { error: { code: "23505" } });
+    expect(await addReminder("u1", "weight", "08:00")).toEqual({ ok: false, message: "Bu hatırlatma zaten var." });
+  });
+  it("saves a valid reminder", async () => {
+    queue({ data: [] }, {});
+    expect(await addReminder("u1", "blood_pressure", "08:30")).toEqual({ ok: true });
+    expect(called("insert")).toEqual([["insert", { user_id: "u1", metric: "blood_pressure", remind_time: "08:30" }]]);
+  });
+});
+
+describe("loadWeekEntries", () => {
+  it("never reads the cycle or the burnout answers, and groups rows by metric", async () => {
+    queue({ data: [
+      { id: "1", metric: "sleep", recorded_at: "2026-12-05T06:00:00Z", data: { minutes: 450 } },
+      { id: "2", metric: "sleep", recorded_at: "2026-12-04T06:00:00Z", data: { minutes: 400 } },
+      { id: "3", metric: "weight", recorded_at: "2026-12-05T06:00:00Z", data: { kg: 75 } },
+    ] });
+    const out = await loadWeekEntries("u1", Date.parse("2026-12-06T12:00:00Z"));
+    expect(called("neq")).toEqual([["neq", "metric", "cycle"], ["neq", "metric", "burnout"]]);
+    expect(out.sleep).toHaveLength(2);
+    expect(out.weight).toHaveLength(1);
+    expect(out).not.toHaveProperty("cycle");
+  });
+});
+
+describe("revokeHealthConsent", () => {
+  it("deletes the entries, reminders, profile and the consent itself, data before consent", async () => {
+    await revokeHealthConsent("u1");
+    const tables = db.state.calls.filter((c) => c[0] === "from").map((c) => c[1]);
+    expect(tables).toEqual(["health_entries", "health_reminders", "health_profile", "health_consents"]);
+  });
+});
+

@@ -148,6 +148,18 @@ function sleep(minutes: number): Assessment {
   return { level: "watch", label: "Çok kısa", advice: "Bugün kendine yüklenme, bu gece erken yat; uykusuzluk sürüyorsa doktoruna danış." };
 }
 
+/** The weekly burnout load score (0-100). A self-assessment, never a diagnosis. */
+export function burnout(score: number): Assessment {
+  if (score < 35) return { level: "ok", label: "Düşük yük" };
+  if (score < 55) return { level: "info", label: "Orta yük" };
+  if (score < 75) return { level: "watch", label: "Yüksek yük", advice: "Bu hafta kendine dinlenme zamanı ayır. Böyle sürerse biriyle konuşmak ya da bir uzmandan destek almak iyi gelebilir." };
+  return {
+    level: "consult",
+    label: "Çok yüksek yük",
+    advice: "Uzun süredir böyle hissediyorsan bir doktordan ya da ruh sağlığı uzmanından destek al. Kendini çok kötü hissediyorsan yalnız kalma; acil bir durumda 112'yi ara.",
+  };
+}
+
 /** Assessment of one measurement, or null when it cannot be judged (e.g. weight without height). */
 export function assess(metric: EnabledMetric, data: Record<string, unknown>, ctx: AssessContext = {}): Assessment | null {
   switch (metric) {
@@ -188,5 +200,9 @@ export function assess(metric: EnabledMetric, data: Record<string, unknown>, ctx
     // The cycle is judged over several periods (see cycle.ts).
     case "cycle":
       return null;
+    case "burnout": {
+      const score = n(data.score);
+      return score !== undefined ? burnout(score) : null;
+    }
   }
 }

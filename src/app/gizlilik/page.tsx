@@ -29,7 +29,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Google Takvim:</strong> etkinliklerin (başlık, saat, yer, açıklama, katılımcı bilgisi). Senin
-            isteğin ya da sabah özeti için okunur; onayladığın etkinlikler takvimine eklenir.
+            isteğin ya da sabah özeti için okunur; onayladığın etkinlikler takvimine eklenir. Sağlık verileri için rıza
+            verdiysen ve Pro plandaysan, tükenmişlik göstergesi için son 7 günün etkinliklerinin yalnızca saatleri ve
+            sayısı hesaplanır; başlıklarına bakılmaz.
           </li>
           <li>
             <strong>Gmail (Pro plan):</strong> senin isteğinle aranan ve açılan e-postalar; fatura takibi için
@@ -59,7 +61,10 @@ export default function PrivacyPage() {
             sohbette söylediğin ölçümler (tansiyon, kan şekeri, kilo, nabız, kan oksijeni, solunum hızı), uykun
             (yatış ve kalkış saati, kalitesi), hareket dakikaların ve adım sayın, antrenmanların (tür, süre, mesafe,
             kalori), adet döngün (başlangıç ve bitiş günü, akış, belirtiler), ölçüm zamanı, notun ve istersen boyun ile hedef
-            kilon. Rıza vermezsen bu veriler kaydedilmez. Adet döngüsü verilerin sohbette hiç kullanılmaz ve yapay zekâ
+            kilon. Pro planda ayrıca haftalık tükenmişlik öz değerlendirmen (beş yanıt) ve seçtiğin ölçüm hatırlatma saatleri
+            saklanır. Rıza vermezsen bu veriler kaydedilmez. Haftalık özet bildirimi ve ana ekrandaki sağlık satırı yapay
+            zekâ kullanılmadan hesaplanır; bildirim metinlerinde tansiyon, şeker, kilo gibi değerler yer almaz. Adet
+            döngüsü verilerin sohbette hiç kullanılmaz ve yapay zekâ
             modeline gönderilmez; yalnızca Sağlık sayfasında senin için gösterilir.
             Yeni bir veri türü eklendiğinde rızan yeniden istenir.
           </li>

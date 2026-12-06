@@ -20,7 +20,9 @@ export function ConsentCard() {
           <strong>Ne kaydedilir:</strong> sohbette söylediğin ya da buradan girdiğin ölçümler (tansiyon, kan şekeri,
           kilo, nabız, kan oksijeni, solunum hızı), uykun (yatış ve kalkış saati, kalitesi), hareket dakikaların ve
           adım sayın, antrenmanların (tür, süre, mesafe, kalori), adet döngün (başlangıç ve bitiş günü, akış, belirtiler),
-          ölçüm zamanı, notun ve istersen boyun ile hedef kilon.
+          Pro planda haftalık tükenmişlik öz değerlendirmen (beş yanıt) ve ölçüm hatırlatma saatlerin, ölçüm zamanı, notun ve
+          istersen boyun ile hedef kilon. Pro planda tükenmişlik göstergesi için takvimindeki etkinliklerin saatleri ve sayısı
+          da hesaba katılır; etkinlik başlıklarına bakılmaz.
         </li>
         <li>
           <strong>Ne için:</strong> değerlerini göstermek, ortalama ve eğilimleri çıkarmak, sohbette sorularını
@@ -30,7 +32,8 @@ export function ConsentCard() {
           <strong>Kimlerle paylaşılır:</strong> verilerin Supabase&apos;de saklanır. Sohbette sağlık verini sorduğunda
           ilgili değerler yanıtı hazırlamak için yapay zekâ modeline (Anthropic) gönderilir. Başka kimseyle
           paylaşılmaz, reklam için kullanılmaz. Adet döngüsü verilerin bunun dışında: sohbette hiç kullanılmaz ve yapay
-          zekâ modeline gönderilmez, yalnızca Sağlık sayfasında görünür.
+          zekâ modeline gönderilmez, yalnızca Sağlık sayfasında görünür. Haftalık özet bildirimi ve ana ekrandaki sağlık satırı da
+          yapay zekâ kullanılmadan hesaplanır.
         </li>
         <li>
           <strong>Rızanı geri çekebilirsin:</strong> istediğin an Güven Merkezi&apos;nden ya da bu sayfadan geri çekersin;

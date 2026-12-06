@@ -31,10 +31,10 @@ function count(schema: Schema): { optional: number; unions: number } {
 }
 
 describe("menstrual cycle data stays out of the chat", () => {
-  const health = registry.toClaudeTools().filter((t) => /health|lifestyle/.test(t.name));
+  const health = registry.toClaudeTools().filter((t) => /health|lifestyle|burnout/.test(t.name));
 
   it("has health tools to check; none offers the cycle metric or talks about periods", () => {
-    expect(health.map((t) => t.name).sort()).toEqual(["delete_health_entry", "get_health_summary", "list_health_entries", "log_health_entry", "log_lifestyle_entry"]);
+    expect(health.map((t) => t.name).sort()).toEqual(["delete_health_entry", "get_burnout_overview", "get_health_summary", "list_health_entries", "log_health_entry", "log_lifestyle_entry"]);
     for (const t of health) {
       // (`cycle` is also the cycling sport type, so the metric list is checked, not the word.)
       const metric = (t.input_schema as { properties?: { metric?: { enum?: string[] } } }).properties?.metric?.enum ?? [];
