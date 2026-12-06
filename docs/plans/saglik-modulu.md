@@ -1,6 +1,6 @@
 # Sağlık Verileri modülü: gereksinimler ve yapılandırma planı
 
-Durum: planlandı, kodlama başlamadı. Her aşama ayrıca onaylanarak yapılır.
+Durum: **S1 tamamlandı** (aşağıdaki "S1 uygulama notları"). S2–S5 sırada. Her aşama ayrıca onaylanarak yapılır.
 
 ## Bağlam
 Yâver kişisel asistan olarak 11 sağlık başlığını takip edecek: Kalp Sağlığı, Spor Rekoru, Uyku Takibi, Kan Oksijen Doygunluğu, Kilo Yönetimi, Tansiyon, Kan Şekeri, Tükenmişlik, Solunum Hızı, Etkili Aktivite, Adet Döngüsü. Kararlar:
@@ -89,6 +89,16 @@ Eşikler `src/lib/health/ranges.ts` içinde tek yerde tutulur ve test edilir. Ka
 - **`npm test`:** başlık başına zod şemaları ve eşik sınıflandırması (`ranges.test.ts`), döngü tahmini, rıza yokken araçların çalışmaması (executor testleri), Pro sınırı.
 - **Kontroller:** `npm run build`, `npm run lint`.
 - **Elle deneme:** sohbette "tansiyonum 13/8.5, nabız 72" yazılınca kayıt oluşmalı ve `/saglik`'te görünmeli; rıza geri çekilince veri silinmeli; Ücretsiz hesapta Pro araçları kapalı olmalı.
+
+## S1 uygulama notları (plandan sapmalar)
+- **Sütun adı `data`** (plandaki `values` yerine; `values` SQL'de ayrılmış sözcüğe yakın).
+- **Özetler TypeScript'te hesaplanır** (`src/lib/health/summary.ts`): kullanıcının tek bir başlığı için en çok 60–90 günlük, sınırlı satır okunur. Veritabanı özeti yalnızca tüm kullanıcıları tarayan sorgular için gerekir (`/admin`).
+- **`log_health_entry` strict değil.** API, tüm strict araç şemaları için istek başına 20 araç, toplam 24 isteğe bağlı ve 16 birleşik tipli parametre sınırı koyuyor; bu araç tek başına 15 isteğe bağlı alan taşıdığı için toplam 33 olup her sohbet isteğini 400 ile bozardı. Girdi yine zod ile doğrulanıyor. Bütçeyi `strict-budget.test.ts` koruyor; yeni araç eklerken 6 isteğe bağlı parametrelik pay kaldı.
+- **Denetim kaydı:** araç tanımına `redactAuditInput` eklendi; sağlık araçlarının girdisi `audit_logs`'a yazılmaz.
+- **Kapsam:** altı sayısal başlık (tansiyon, kan şekeri, kilo, kalp/nabız, SpO₂, solunum). Eşikler `ranges.ts`'te, testli. Kodlamadan önce planda istenen kılavuz doğrulaması yapılamadı (web araması kullanılmadı); değerler ESC/ESH 2018, ADA ve DSÖ ölçütlerine göre yazıldı ve **yayından önce bir hekim tarafından gözden geçirilmeli**.
+- **Rıza metni sürümü** `HEALTH_CONSENT_VERSION = 1` (`store.ts`); metin değişirse artırılır.
+- **Ölçüm zamanı** formda tarayıcının `datetime-local` alanından gelir ve Türkiye saati (UTC+3) kabul edilir.
+- **Migration 0015 elle uygulanmalı** (Supabase SQL editörü ya da CLI); uygulanmadan `/saglik` hata verir.
 
 ## 10. Öneriler
 - **Önce S1.** Tansiyon, kan şekeri ve kilo en sık takip edilen başlıklar; sohbetten kayıt Yâver'in en güçlü yanı.

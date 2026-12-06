@@ -55,6 +55,11 @@ export default function PrivacyPage() {
             yaptığı (Güven Merkezi&apos;nde gördüğün işlem kaydı), planın ve günlük kullanım sayıların.
           </li>
           <li>
+            <strong>Sağlık verileri (isteğe bağlı, yalnızca açık rızanla):</strong> Sağlık sayfasından ya da
+            sohbette söylediğin ölçümler (tansiyon, kan şekeri, kilo, nabız, kan oksijeni, solunum hızı), ölçüm
+            zamanı, notun ve istersen boyun ile hedef kilon. Rıza vermezsen bu veriler kaydedilmez.
+          </li>
+          <li>
             <strong>Geri bildirimler:</strong> uygulama içinden gönderdiğin mesaj, türü, hangi sayfada olduğun ve
             tarayıcı bilgin.
           </li>
@@ -70,9 +75,11 @@ export default function PrivacyPage() {
           tabidir.
         </p>
         <p>
-          <strong>Özel nitelikli veriler:</strong> Yaver özel nitelikli kişisel veri (sağlık, inanç vb.)
-          toplamayı amaçlamaz. Ancak takviminde ya da e-postalarında bu tür bilgiler bulunabilir ve sen bir
-          işlem istediğinde okunabilir.
+          <strong>Özel nitelikli veriler:</strong> Sağlık verileri KVKK m. 6 kapsamında özel nitelikli kişisel
+          veridir. Yaver bunları yalnızca Sağlık sayfasında verdiğin açık rızanla işler; rızanı istediğin an
+          geri çekebilirsin. Bunun dışında Yaver özel nitelikli veri (inanç vb.) toplamayı amaçlamaz; ancak
+          takviminde ya da e-postalarında bu tür bilgiler bulunabilir ve sen bir işlem istediğinde okunabilir.
+          Yaver tıbbi cihaz değildir: sağlık değerlerin için teşhis koymaz, ilaç ya da tedavi önermez.
         </p>
       </Section>
 
@@ -82,6 +89,7 @@ export default function PrivacyPage() {
           <li>Sorularını yanıtlamak, gününü özetlemek, plan ve öneri hazırlamak,</li>
           <li>Onayladığın işlemleri (takvim etkinliği, e-posta taslağı) gerçekleştirmek,</li>
           <li>Faturalarını ve görevlerini takip etmek, istediğin bildirimleri göndermek,</li>
+          <li>Rıza verdiysen sağlık ölçümlerini kaydetmek, ortalama ve eğilimlerini göstermek,</li>
           <li>Plan limitlerini uygulamak, hizmetin güvenliğini sağlamak ve kötüye kullanımı önlemek,</li>
           <li>Beta davetlerini yönetmek ve geri bildirimlerinle hizmeti geliştirmek,</li>
           <li>Hangi verinin ne için kullanıldığını sana Güven Merkezi&apos;nde şeffaf biçimde göstermek.</li>
@@ -93,7 +101,8 @@ export default function PrivacyPage() {
           Kişisel verilerin KVKK 5. madde kapsamında; hizmet sözleşmesinin kurulması ve ifası için gerekli
           olması (m. 5/2-c), hukuki yükümlülüklerimizin yerine getirilmesi (m. 5/2-ç) ve temel hak ve
           özgürlüklerine zarar vermemek kaydıyla hizmetin güvenliği gibi meşru menfaatlerimiz (m. 5/2-f)
-          hukuki sebeplerine dayanılarak, otomatik yollarla işlenir.
+          hukuki sebeplerine dayanılarak, otomatik yollarla işlenir. Sağlık verilerin ise KVKK m. 6 uyarınca
+          yalnızca açık rızana dayanılarak işlenir.
         </p>
       </Section>
 
@@ -108,7 +117,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Anthropic</strong> — yanıtları üreten yapay zekâ modeli (Claude). Bir isteği yanıtlamak için
-            gereken içerik (mesajın, ilgili takvim ve e-posta bilgileri, fatura PDF&apos;leri) modele gönderilir.
+            gereken içerik (mesajın, ilgili takvim ve e-posta bilgileri, fatura PDF&apos;leri, rıza verdiysen
+            sohbette sorduğun sağlık değerlerin) modele gönderilir.
             Web araştırması da Anthropic üzerinden yapılır.
           </li>
           <li>
@@ -163,8 +173,11 @@ export default function PrivacyPage() {
         <p>
           Verilerin hesabın açık olduğu sürece saklanır. Sohbetlerini Geçmiş sayfasından tek tek silebilirsin.
           Güven Merkezi&apos;ndeki &quot;Hesabımı ve verilerimi sil&quot; ile Google erişimi iptal edilir ve
-          Yaver&apos;deki tüm verilerin (sohbetler, görevler, faturalar, ayarlar, işlem kayıtları ve hesabın)
-          kalıcı olarak silinir. Silinen veriler, hizmet sağlayıcıların yedeklerinden yedekleme döngüleri
+          Yaver&apos;deki tüm verilerin (sohbetler, görevler, faturalar, sağlık ölçümleri, ayarlar, işlem
+          kayıtları ve hesabın) kalıcı olarak silinir. Hesabını silmeden yalnızca sağlık verilerini silmek
+          için Sağlık sayfasından ya da Güven Merkezi&apos;nden rızanı geri çekebilirsin; kayıtlı tüm
+          ölçümlerin ve boy bilgin silinir. Sohbette söylediğin değerler ilgili sohbetin içinde de durur; onları
+          Geçmiş sayfasından sohbeti silerek kaldırabilirsin. Silinen veriler, hizmet sağlayıcıların yedeklerinden yedekleme döngüleri
           içinde kendiliğinden kalkar. Gmail&apos;ine kaydedilmiş taslaklar ve takvimine eklenmiş etkinlikler
           senin Google hesabında kalır.
         </p>

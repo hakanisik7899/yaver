@@ -52,6 +52,22 @@ export interface ToolDefinition<TSchema extends z.ZodObject = z.ZodObject> {
   requiresPro?: boolean;
   /** Whether the effect can be undone; recorded in the audit log. */
   reversible?: boolean;
+  /**
+   * Send the tool to Claude with `strict: true` (default). The API caps all strict
+   * schemas of one request at 20 tools, 24 optional parameters in total and 16
+   * union-typed parameters; going over returns a 400 for the whole chat request
+   * (budget enforced by strict-budget.test.ts). A tool with many optional fields
+   * sets this to false: its zod schema still validates every call in invokeTool().
+   */
+  strict?: boolean;
+  /**
+   * Health data: the audit log stores `{ redacted: true }` instead of the
+   * input, so measurements never land in `audit_logs` (the Trust Center
+   * shows the summary line only). The summary must not contain values
+   * either. A flagged tool that queues for approval must keep health values
+   * out of its payload, because `pending_actions.payload` is stored as is.
+   */
+  redactAuditInput?: boolean;
   input: TSchema;
   /** Turkish, human-readable line for the approval list and audit log. */
   summarize(input: z.infer<TSchema>): string;

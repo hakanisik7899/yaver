@@ -8,7 +8,7 @@ import { PlanExpiryBanner } from "./plan-expiry-banner";
 import { FeedbackButton } from "./feedback-button";
 import { currentAdminId } from "@/lib/admin/server";
 
-type NavKey = "home" | "history" | "trust" | "plan" | "admin";
+type NavKey = "home" | "history" | "health" | "trust" | "plan" | "admin";
 
 const ADMIN_NAV = {
   key: "admin" as const,
@@ -38,6 +38,12 @@ const NAV: NavItem[] = [
         <path d="M3 3v5h5M12 7v5l3 2" />
       </>
     ),
+  },
+  {
+    key: "health",
+    href: "/saglik",
+    label: "Sağlık",
+    icon: <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />,
   },
   {
     key: "trust",

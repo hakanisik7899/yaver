@@ -29,6 +29,10 @@ const TOOL_PERSONA: Record<string, PersonaId> = {
   mark_bill_paid: "finance",
   create_email_reply_draft: "creative",
   get_weather_forecast: "wellness",
+  log_health_entry: "wellness",
+  list_health_entries: "wellness",
+  get_health_summary: "wellness",
+  delete_health_entry: "wellness",
 };
 
 export function toolPersona(toolName: string): PersonaId {

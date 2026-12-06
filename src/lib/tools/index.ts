@@ -3,6 +3,7 @@ import { createCalendarEvent, findFreeSlots, listCalendarEvents } from "./builti
 import { listBills, markBillPaid } from "./builtin/bills";
 import { getCurrentDatetime } from "./builtin/datetime";
 import { createEmailReplyDraft, readEmail, searchEmails } from "./builtin/email";
+import { deleteHealthEntryTool, getHealthSummary, listHealthEntriesTool, logHealthEntry } from "./builtin/health";
 import { completeTask, createTask, listTasks, updateTask } from "./builtin/tasks";
 import { getWeatherForecast } from "./builtin/weather";
 import { ToolRegistry } from "./registry";
@@ -23,6 +24,10 @@ export const registry = new ToolRegistry().register(
   listBills,
   markBillPaid,
   getWeatherForecast,
+  logHealthEntry,
+  listHealthEntriesTool,
+  getHealthSummary,
+  deleteHealthEntryTool,
 );
 
 export { invokeTool, executeApprovedAction, rejectAction } from "./executor";

@@ -88,7 +88,7 @@ export class ToolRegistry {
         name: t.name,
         description: t.description,
         input_schema: toInputSchema(t.input),
-        strict: true,
+        strict: t.strict ?? true,
       }));
   }
 }

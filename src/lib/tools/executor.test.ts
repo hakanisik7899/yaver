@@ -86,6 +86,28 @@ const registry = new ToolRegistry().register(
     execute: mailExec,
   }),
   defineTool({
+    name: "log_reading",
+    label: "log_reading",
+    description: "Log a health reading",
+    kind: "write",
+    autoByDefault: true,
+    reversible: true,
+    redactAuditInput: true,
+    input: z.strictObject({ value: z.number() }),
+    summarize: () => "Sağlık kaydı eklendi",
+    execute: vi.fn(async () => ({ saved: true })),
+  }),
+  defineTool({
+    name: "delete_reading",
+    label: "delete_reading",
+    description: "Delete a health reading",
+    kind: "write",
+    redactAuditInput: true,
+    input: z.strictObject({ entry_id: z.string() }),
+    summarize: () => "Sağlık kaydı silinecek",
+    execute: vi.fn(async () => ({ deleted: true })),
+  }),
+  defineTool({
     name: "draft_reply",
     label: "draft_reply",
     description: "Draft reply",
@@ -256,7 +278,15 @@ describe("approval flow", () => {
 describe("registry", () => {
   it("emits sorted strict Claude tool definitions", () => {
     const tools = registry.toClaudeTools();
-    expect(tools.map((t) => t.name)).toEqual(["create_event", "draft_reply", "list_events", "read_mail", "send_email"]);
+    expect(tools.map((t) => t.name)).toEqual([
+      "create_event",
+      "delete_reading",
+      "draft_reply",
+      "list_events",
+      "log_reading",
+      "read_mail",
+      "send_email",
+    ]);
     const create = tools[0];
     expect(create.strict).toBe(true);
     expect(create.input_schema).toMatchObject({
@@ -291,5 +321,40 @@ describe("registry", () => {
     const { store } = memoryStore();
     const out = await invokeTool(reg, store, ctx, "slots", { minutes: 5 });
     expect(out.status).toBe("error");
+  });
+});
+
+describe("redactAuditInput (health tools)", () => {
+  it("keeps the input out of the audit log but still runs the tool", async () => {
+    const { store, audits } = memoryStore();
+    const out = await invokeTool(registry, store, ctx, "log_reading", { value: 123 });
+    expect(out).toEqual({ status: "ok", result: { saved: true } });
+    expect(audits).toMatchObject([{ event: "executed", summary: "Sağlık kaydı eklendi", input: { redacted: true } }]);
+    expect(JSON.stringify(audits)).not.toContain("123");
+  });
+
+  it("audits denied calls without the input too", async () => {
+    const { store, audits } = memoryStore({ log_reading: "deny" });
+    await invokeTool(registry, store, ctx, "log_reading", { value: 123 });
+    expect(audits).toMatchObject([{ event: "denied", input: { redacted: true } }]);
+  });
+
+  it("queues with the real payload (needed to run it) but audits the redacted input, also after approval", async () => {
+    const { store, actions, audits } = memoryStore();
+    const out = await invokeTool(registry, store, ctx, "delete_reading", { entry_id: "e1" });
+    expect(out.status).toBe("pending_approval");
+    if (out.status !== "pending_approval") return;
+    expect(actions.get(out.actionId)?.payload).toEqual({ entry_id: "e1" });
+
+    await executeApprovedAction(registry, store, "u1", out.actionId);
+    expect(audits.every((a) => JSON.stringify(a.input) === '{"redacted":true}')).toBe(true);
+    expect(audits.map((a) => a.event)).toEqual(["proposed", "approved", "executed"]);
+  });
+
+  it("audits a rejection with the real payload only for tools that are not flagged", async () => {
+    const { store, audits } = memoryStore();
+    const out = await invokeTool(registry, store, ctx, "create_event", { title: "Toplantı" });
+    if (out.status !== "pending_approval") throw new Error("expected pending");
+    expect(audits[0].input).toEqual({ title: "Toplantı" });
   });
 });

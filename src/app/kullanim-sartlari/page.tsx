@@ -89,6 +89,11 @@ export default function TermsPage() {
 
       <Section title="7. Sorumluluğun sınırı">
         <p>
+          <strong>Yaver tıbbi cihaz değildir ve tıbbi tavsiye vermez.</strong> Sağlık sayfasındaki ve sohbetteki
+          aralıklar ile açıklamalar yalnızca genel bilgi amaçlıdır; teşhis, tedavi ya da ilaç önerisi yerine
+          geçmez. Sağlığınla ilgili kararları doktoruna danışarak ver; acil bir durumda 112&apos;yi ara.
+        </p>
+        <p>
           Hizmeti özenle sunmaya çalışırız ancak kesintisiz ya da hatasız olacağını garanti edemeyiz. Kasıt ve
           ağır ihmal halleri ile tüketici mevzuatının zorunlu hükümleri saklı kalmak üzere; yapay zekâ
           yanıtlarındaki hatalardan, kaçırılan son ödeme tarihlerinden ya da senin onayladığın işlemlerin

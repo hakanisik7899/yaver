@@ -53,3 +53,8 @@ export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function localDate(iso: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: USER_TZ }).format(new Date(iso));
 }
+
+/** The current time in ms; server pages call this after `await connection()` (components may not call Date.now directly). */
+export function nowMs(): number {
+  return Date.now();
+}

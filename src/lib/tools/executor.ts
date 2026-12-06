@@ -4,6 +4,11 @@ import type { ToolRegistry } from "./registry";
 import type { ActionStore } from "./store";
 import type { ToolContext, ToolOutcome } from "./types";
 
+/** What the audit log keeps of a tool's input (health tools keep nothing). */
+function auditInput(tool: { redactAuditInput?: boolean }, input: unknown): unknown {
+  return tool.redactAuditInput ? { redacted: true } : input;
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -33,7 +38,7 @@ export async function invokeTool(
     userId: ctx.userId,
     agent: ctx.agent,
     toolName,
-    input,
+    input: auditInput(tool, input),
     summary,
     reversible: tool.reversible ?? false,
     conversationId: ctx.conversationId,
@@ -111,7 +116,7 @@ export async function executeApprovedAction(
     userId,
     agent: action.agent,
     toolName: action.toolName,
-    input: action.payload,
+    input: tool ? auditInput(tool, action.payload) : action.payload,
     summary: action.summary,
     reversible: tool?.reversible ?? false,
     pendingActionId: actionId,

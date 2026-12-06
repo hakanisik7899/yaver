@@ -11,6 +11,8 @@ import { DeleteAccount, DisconnectGoogleButton, PermissionControl } from "./cont
 import { NotificationSettings } from "./notification-settings";
 import { getPlan } from "@/lib/plans/usage";
 import { normalizePrefs } from "@/lib/notifications/rules";
+import { hasHealthConsent } from "@/lib/health/store";
+import { RevokeHealthConsent } from "../saglik/revoke-button";
 
 export const metadata = { title: "Güven Merkezi · Yaver" };
 
@@ -93,6 +95,33 @@ async function Notifications() {
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }),
   ]);
   return <NotificationSettings initialPrefs={normalizePrefs(prefs)} deviceCount={count ?? 0} />;
+}
+
+async function HealthData() {
+  const { userId } = await currentUserId();
+  if (!userId) return null;
+  if (!(await hasHealthConsent(userId))) {
+    return (
+      <p className="text-sm text-[var(--muted)]">
+        Sağlık verileri kapalı: Yaver hiçbir sağlık ölçümü kaydetmiyor.{" "}
+        <Link href="/saglik" className="text-[var(--accent-2)] hover:underline">
+          Sağlık Verileri →
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-[var(--muted)]">
+        Sağlık verileri için açık rıza verdin. Ölçümlerin yalnızca sende görünür; işlem kaydına değerler yazılmaz, yalnızca
+        &quot;sağlık kaydı eklendi&quot; gibi bir satır düşer.{" "}
+        <Link href="/saglik" className="text-[var(--accent-2)] hover:underline">
+          Sağlık Verileri →
+        </Link>
+      </p>
+      <RevokeHealthConsent />
+    </div>
+  );
 }
 
 async function Permissions() {
@@ -202,6 +231,13 @@ export default function TrustPage({ searchParams }: PageProps<"/trust">) {
         <h2 className="font-medium">Bildirimler</h2>
         <Suspense fallback={<Loading />}>
           <Notifications />
+        </Suspense>
+      </section>
+
+      <section className="space-y-3 glass rise rounded-3xl p-5">
+        <h2 className="font-medium">Sağlık verileri</h2>
+        <Suspense fallback={<Loading />}>
+          <HealthData />
         </Suspense>
       </section>
 
